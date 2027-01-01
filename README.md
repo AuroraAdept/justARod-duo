@@ -1,6 +1,6 @@
 # JustARod · 蛔虫娘与蛆娘
 
-这是基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作的本地精简版，版本号为 `1.5.4-duo`。保留两位角色与她们的配套玩法，移除了其他主题内容和蛆娘工业系统。
+**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作了精简版 `1.5.4-duo`，按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。此版本保留蛔虫娘和蛆娘及其配套玩法，移除了其他主题内容和蛆娘工业系统。
 
 ## 安装
 
