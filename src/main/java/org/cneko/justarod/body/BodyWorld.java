@@ -103,12 +103,11 @@ public final class BodyWorld {
         return exit(visitor);
     }
 
-    /** Forge fires logout before the player's final save. Keep a valid visit for the next login. */
+    /** Forge fires logout before the final save. Keep the visit and any pending expulsion. */
     public static void onPlayerDisconnect(ServerPlayer player) {
         BodyChunkPreparation.cancelWorldChange(player.server, player);
         AscarisNeuralLinkController.onPlayerDisconnect(player);
         AscarisBodyInteractions.clearPlayerState(player.getUUID());
-        AscarisInfectionController.cancelExpulsion(player);
     }
 
     /** Release tickets and restore any spectator sessions before the integrated server saves players. */

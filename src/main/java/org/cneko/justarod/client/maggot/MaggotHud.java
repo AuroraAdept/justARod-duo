@@ -64,7 +64,7 @@ public final class MaggotHud {
         int h = g.guiHeight();
         float time = (player.tickCount + mc.getFrameTime()) / 20.0f;
 
-        if (MaggotClientState.hasCompoundVision()) {
+        if (MaggotCompoundEyeRenderer.isCompoundVisionActive()) {
             renderCompoundVision(g, mc.font, w, h, time);
         }
 

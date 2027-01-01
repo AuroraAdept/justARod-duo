@@ -38,6 +38,8 @@ public abstract class ServerPlayerMixin {
 
         // In 1.20.1 returning through the End portal also creates a new ServerPlayer.
         host.setAscaris(oldHost.getAscaris());
+        var expulsion = oldHost.getAscarisExpulsion();
+        if (expulsion != null) host.setAscarisExpulsion(expulsion.resume());
         justarod$endEffects = new ArrayList<>(3);
         for (MobEffect type : List.of(JREffects.ASCARIS_INFECTION_EFFECT,
                 JREffects.ASCARIS_PROTECTION_EFFECT, JREffects.WARM_BELLY_EFFECT)) {

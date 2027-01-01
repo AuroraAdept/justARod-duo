@@ -54,14 +54,16 @@ public final class MaggotCompoundEyeRenderer {
         return capturingAux;
     }
 
+    static boolean isCompoundVisionActive() {
+        return !failed && MaggotClientState.hasCompoundVision();
+    }
+
     public static boolean isCameraOverrideActive() {
-        if (capturingAux) return true;
-        return MaggotClientState.hasCompoundVision() && MaggotClientState.isPanorama360();
+        return capturingAux || (isCompoundVisionActive() && MaggotClientState.isPanorama360());
     }
 
     public static boolean isFovOverrideActive() {
-        if (capturingAux) return true;
-        return MaggotClientState.hasCompoundVision();
+        return capturingAux || isCompoundVisionActive();
     }
 
     public static float yawOffset() {
@@ -74,7 +76,7 @@ public final class MaggotCompoundEyeRenderer {
             return Mth.clamp(basePitch * overridePitchScale, -16.0f, 16.0f);
         }
         // 真·360° 全景模式的主前视也保持水平地平线（或极轻倾角），保证前/左/右/后四张无缝衔接！
-        if (MaggotClientState.hasCompoundVision() && MaggotClientState.isPanorama360()) {
+        if (isCameraOverrideActive()) {
             return 0.0f;
         }
         return basePitch;
@@ -93,7 +95,7 @@ public final class MaggotCompoundEyeRenderer {
             }
             return overrideFixedFov > 1.0f ? overrideFixedFov : 92.0f;
         }
-        if (MaggotClientState.hasCompoundVision()) {
+        if (isCompoundVisionActive()) {
             if (MaggotClientState.isPanorama360()) {
                 return Mth.clamp((float) Math.toDegrees(2.0 * Math.atan(1.0 / aspect)), 35.0f, 115.0f);
             }

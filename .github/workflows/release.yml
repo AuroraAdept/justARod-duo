@@ -1,61 +1,33 @@
-name: Release Build
+name: Forge 1.20.1 build
 
 on:
-  release:
-    types: [published]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Existing GitHub Release tag to build & upload assets to (e.g. V1.5.3)"
-        required: true
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-and-upload:
+  verify-and-build:
+    if: github.ref == 'refs/heads/1.20.1-forge'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Determine target tag
-        id: meta
-        env:
-          EVENT_TAG: ${{ github.event.release.tag_name }}
-          INPUT_TAG: ${{ inputs.tag }}
-        run: |
-          TAG="${EVENT_TAG:-$INPUT_TAG}"
-          if [ -z "$TAG" ]; then
-            echo "No release tag specified" >&2
-            exit 1
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ steps.meta.outputs.tag }}
-
-      - name: Set up Java 25
-        uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "25"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Build standard Fabric & NeoForge JARs
-        run: |
-          chmod +x gradlew
-          ./gradlew :fabric:shadowJar :neoforge:shadowJar --no-daemon
-
-      - name: Upload standard JARs to GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.meta.outputs.tag }}
-        run: |
-          MOD_VER=$(grep '^mod_version=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
-          gh release upload "$TAG" \
-            "fabric/build/libs/JustARod-fabric-${MOD_VER}.jar" \
-            "neoforge/build/libs/JustARod-neoforge-${MOD_VER}.jar" \
-            --clobber
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run GameTests with default settings
+        run: ./gradlew runGameTestServer
+      - name: Run GameTests with full cooking enabled
+        run: ./gradlew runGameTestServer -PfullCookingTest
+      - name: Build the production mod without test sources
+        run: ./gradlew clean build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JustARod-forge-1.20.1
+          path: build/libs/JustARod-forge-1.20.1-*.jar
+          if-no-files-found: error

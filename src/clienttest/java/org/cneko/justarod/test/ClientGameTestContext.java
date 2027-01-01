@@ -12,6 +12,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.storage.PrimaryLevelData;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
@@ -70,7 +71,7 @@ public final class ClientGameTestContext {
         GLFW.glfwHideWindow(mc.getWindow().getWindow());
         String name = "justarod-test-" + UUID.randomUUID();
         LOG.info("Starting JustARod client tests in {}", name);
-        Thread runner = new Thread(() -> run(mc), "Duo client test");
+        Thread runner = new Thread(() -> run(mc, name), "Duo client test");
         runner.setDaemon(true);
         runner.start();
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL,
@@ -79,7 +80,7 @@ public final class ClientGameTestContext {
                 access -> access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).createWorldDimensions());
     }
 
-    private static void run(Minecraft mc) {
+    private static void run(Minecraft mc, String name) {
         try {
             new ClientGameTestContext(mc, null).waitFor(game -> game.player != null && game.level != null
                     && game.getSingleplayerServer() != null && game.screen == null);
@@ -87,6 +88,7 @@ public final class ClientGameTestContext {
             context.waitTicks(20);
             new AscarisClientGameTests().runTest(context);
             new DuoClientGameTests().runTest(context);
+            new SaveReloadClientGameTest().runTest(context, name);
             LOG.info("JustARod client tests passed");
             Files.writeString(Path.of("justarod.passed"), "OK\n");
         } catch (Throwable failure) {
@@ -94,6 +96,28 @@ public final class ClientGameTestContext {
         } finally {
             mc.execute(mc::stop);
         }
+    }
+
+    /** Close the integrated server and load only the brand new world created by this test. */
+    public ClientGameTestContext reopen(String name) {
+        if (!name.startsWith("justarod-test-") || !name.equals(computeOnServer(s -> s.getWorldData().getLevelName()))) {
+            throw new IllegalArgumentException("Unexpected test world");
+        }
+        // The Forge confirmation for an experimental dimension is only acknowledged in our fresh test world.
+        runOnServer(s -> {
+            if (s.getWorldData() instanceof PrimaryLevelData data) data.withConfirmedWarning(true);
+        });
+        LOG.info("Saving and closing JustARod test world {}", name);
+        runOnClient(mc -> {
+            mc.level.disconnect();
+            mc.clearLevel(new TitleScreen());
+        });
+        waitFor(mc -> mc.getSingleplayerServer() == null && mc.level == null && mc.screen instanceof TitleScreen);
+        runOnClient(mc -> mc.createWorldOpenFlows().loadLevel(mc.screen, name));
+        waitFor(mc -> mc.player != null && mc.level != null && mc.screen == null
+                && mc.getSingleplayerServer() != null && mc.getSingleplayerServer() != server);
+        LOG.info("Reopened JustARod test world {}", name);
+        return new ClientGameTestContext(client, computeOnClient(Minecraft::getSingleplayerServer));
     }
 
     public <T> T computeOnServer(Function<MinecraftServer, T> work) {

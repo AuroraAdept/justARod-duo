@@ -3,6 +3,8 @@ package org.cneko.justarod.ascaris;
 import org.cneko.justarod.packet.JRPackets;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +14,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -21,17 +22,11 @@ import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.damage.JRDamageTypes;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.entity.JREntities;
-import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisActionPayload;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.Iterator;
-import java.util.Map;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 蛔虫四阶段硬核感染 + 进食偷吃 + 视觉演出 + 双药驱虫排出总控制器。
@@ -54,8 +49,6 @@ public final class AscarisInfectionController {
 
     private static final DustParticleOptions PINK_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFF9AC2).toVector3f(), 1.0f);
     private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFFF2F7).toVector3f(), 0.85f);
-
-    private static final Map<UUID, ExpulsionTask> ACTIVE_EXPULSIONS = new ConcurrentHashMap<>();
 
     private AscarisInfectionController() {
     }
@@ -303,7 +296,7 @@ public final class AscarisInfectionController {
             if (player.tickCount % 20 == 0) {
                 spawnThirdPersonTailGlint(level, player, true);
             }
-            if (player.tickCount % 220 == 0 && !ACTIVE_EXPULSIONS.containsKey(player.getUUID())) {
+            if (player.tickCount % 220 == 0 && !isExpelling(player)) {
                 player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 1, false, false));
                 player.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 80, 0, false, false));
                 player.hurt(JRDamageTypes.of(level, JRDamageTypes.ASCARIS_OBSTRUCTION), 1.5f);
@@ -426,11 +419,11 @@ public final class AscarisInfectionController {
         }
 
         // Ⅲ~Ⅳ期（已长成成体）：启动 3 秒高潮排出演出 -> 实体粉白蛔虫娘滑出倒地！
-        ACTIVE_EXPULSIONS.put(host.getUUID(), new ExpulsionTask(host.getUUID(), drugType, stage, EXPULSION_DURATION_TICKS));
+        ExpulsionTask task = new ExpulsionTask(drugType, stage, EXPULSION_DURATION_TICKS, false);
+        p.setAscarisExpulsion(task);
         host.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, EXPULSION_DURATION_TICKS + 10, 2, false, false));
         level.playSound(null, host.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.PLAYERS, 0.9f, 0.95f);
-        JRPackets.send(host, new AscarisVisualEventPayload(
-                AscarisVisualEventPayload.EVENT_EXPULSION_START, host.getId(), drugType, EXPULSION_DURATION_TICKS));
+        task.syncStart(host);
         host.sendSystemMessage(Component.literal(drugType == DRUG_PAGODA
                 ? "§d[枸橼酸哌嗪生效] §f温甜的药力缓缓麻痹了体内的长尾……她正在失去抓力滑出来！"
                 : "§c[阿苯达唑生效] §f强烈的驱虫药效席卷肠道，里面的家伙剧烈挣扎起来！"));
@@ -438,20 +431,21 @@ public final class AscarisInfectionController {
     }
 
     public static void tickExpulsions(MinecraftServer server) {
-        if (ACTIVE_EXPULSIONS.isEmpty()) return;
-        Iterator<Map.Entry<UUID, ExpulsionTask>> it = ACTIVE_EXPULSIONS.entrySet().iterator();
-        while (it.hasNext()) {
-            ExpulsionTask task = it.next().getValue();
-            ServerPlayer host = server.getPlayerList().getPlayer(task.hostUuid);
-            if (host == null || !host.isAlive()) {
-                it.remove();
+        for (ServerPlayer host : server.getPlayerList().getPlayers()) {
+            AscarisHost p = (AscarisHost) host;
+            ExpulsionTask task = p.getAscarisExpulsion();
+            if (task == null || host.isRemoved()) continue;
+            if (!host.isAlive()) {
+                cancelExpulsion(host);
                 continue;
             }
+            // 登录前读取玩家存档时网络尚未就绪。首个在线 tick 只补发剩余演出，不再用药。
+            if (task.needsSync) task.syncStart(host);
             ServerLevel level = (ServerLevel) host.level();
-            task.ticksLeft--;
+            int remaining = task.ticksLeft - 1;
 
             // 上升的粉白双色螺旋粒子漩涡 + 越来越急促的铃铛声
-            int elapsed = EXPULSION_DURATION_TICKS - task.ticksLeft;
+            int elapsed = EXPULSION_DURATION_TICKS - remaining;
             double progress = elapsed / (double) EXPULSION_DURATION_TICKS;
             double ang = elapsed * 0.55;
             double rad = 1.15 - progress * 0.45;
@@ -467,9 +461,11 @@ public final class AscarisInfectionController {
                         0.65f + (float) progress * 0.3f, 1.0f + (float) progress * 0.35f);
             }
 
-            if (task.ticksLeft <= 0) {
-                it.remove();
+            if (remaining <= 0) {
+                p.setAscarisExpulsion(null);
                 completeExpulsion(level, host, task);
+            } else {
+                p.setAscarisExpulsion(new ExpulsionTask(task.drugType, task.stage, remaining, false));
             }
         }
     }
@@ -517,11 +513,11 @@ public final class AscarisInfectionController {
     }
 
     public static boolean isExpelling(LivingEntity entity) {
-        return entity != null && ACTIVE_EXPULSIONS.containsKey(entity.getUUID());
+        return entity instanceof AscarisHost host && host.getAscarisExpulsion() != null;
     }
 
     public static void cancelExpulsion(ServerPlayer player) {
-        ACTIVE_EXPULSIONS.remove(player.getUUID());
+        ((AscarisHost) player).setAscarisExpulsion(null);
     }
 
     public static void cureCleanly(ServerPlayer player) {
@@ -530,17 +526,35 @@ public final class AscarisInfectionController {
         player.removeEffect(JREffects.ASCARIS_INFECTION_EFFECT);
     }
 
-    private static final class ExpulsionTask {
-        final UUID hostUuid;
-        final int drugType;
-        final int stage;
-        int ticksLeft;
+    /** 服药时的阶段决定排出体型。离线不推进倒计时，也不重算药效。 */
+    public record ExpulsionTask(int drugType, int stage, int ticksLeft, boolean needsSync) {
+        public ExpulsionTask resume() {
+            return new ExpulsionTask(drugType, stage, ticksLeft, true);
+        }
 
-        ExpulsionTask(UUID hostUuid, int drugType, int stage, int ticksLeft) {
-            this.hostUuid = hostUuid;
-            this.drugType = drugType;
-            this.stage = stage;
-            this.ticksLeft = ticksLeft;
+        private void syncStart(ServerPlayer host) {
+            JRPackets.send(host, new AscarisVisualEventPayload(
+                    AscarisVisualEventPayload.EVENT_EXPULSION_START, host.getId(), drugType, ticksLeft));
+        }
+
+        public CompoundTag save() {
+            CompoundTag tag = new CompoundTag();
+            tag.putInt("Drug", drugType);
+            tag.putInt("Stage", stage);
+            tag.putInt("TicksLeft", ticksLeft);
+            return tag;
+        }
+
+        public static @Nullable ExpulsionTask load(CompoundTag tag) {
+            if (!tag.contains("Drug", Tag.TAG_INT) || !tag.contains("Stage", Tag.TAG_INT)
+                    || !tag.contains("TicksLeft", Tag.TAG_INT)) return null;
+            int drug = tag.getInt("Drug");
+            int stage = tag.getInt("Stage");
+            int remaining = tag.getInt("TicksLeft");
+            if ((drug != DRUG_PAGODA && drug != DRUG_ALBENDAZOLE)
+                    || (stage != 3 && stage != 4)
+                    || remaining <= 0 || remaining > EXPULSION_DURATION_TICKS) return null;
+            return new ExpulsionTask(drug, stage, remaining, true);
         }
     }
 }

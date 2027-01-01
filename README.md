@@ -1,19 +1,18 @@
-# JustARod · 蛔虫娘与蛆娘
+# JustARod · 蛔虫娘与蛆娘 · Forge 1.20.1
 
-**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作了精简版 `1.5.4-duo`，按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。此版本保留蛔虫娘和蛆娘及其配套玩法，移除了其他主题内容和蛆娘工业系统。
+**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作精简版 `1.5.4-duo`，移除其他主题内容和蛆娘工业系统，并在本分支移植到 Minecraft 1.20.1 Forge。项目按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。
+
+本分支为 `1.20.1-forge`。使用 Minecraft 26.1.2 的玩家请前往 [master 分支](https://github.com/AuroraAdept/justARod-duo/tree/master)。
 
 ## 安装
 
-使用 **Minecraft 26.1.2 和 Java 25**。按加载器选择下表中的一个安装包，将它和同平台的前置模组一起放入游戏实例的 `mods` 目录。下表列出构建所用的版本。
+1. 使用 Java 17 新建 Minecraft **1.20.1** 实例，安装 [Forge 47.4.6](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html)。
+2. 将 `JustARod-forge-1.20.1-1.5.4-duo.jar` 和 [GeckoLib 4.8.3 的 Forge 1.20.1 版](https://modrinth.com/mod/geckolib/version/HVdLnQMI) 一起放到实例的 `mods` 目录。联机时客户端和服务端都要安装相同版本。构建方法见文末。
+3. 启动游戏，从「模组」进入「JustARod Duo」的配置界面，或在关闭游戏后编辑 `config/justarod.json`。建议先在新世界试用。
 
-| 加载器 | 安装包 | 前置模组 |
-| --- | --- | --- |
-| Fabric Loader 0.19.4 | [Fabric 版](fabric/build/libs/JustARod-fabric-1.5.4-duo.jar) | Fabric API `0.155.2+26.1.2`、GeckoLib `5.5.2` |
-| NeoForge 26.1.2.99 | [NeoForge 版](neoforge/build/libs/JustARod-neoforge-1.5.4-duo.jar) | Forgified Fabric API `0.155.2+26.1.2+3.5.5`、GeckoLib `5.5.2` |
+测试使用上面列出的版本。模组允许 Forge 47.4.6 及以上的 47.x 和 GeckoLib 4.8.3 及以上的 4.x。无需安装 Fabric API、toNeko、Kotlin 运行库或能源 API。
 
-无需安装 toNeko、Kotlin 运行库或能源 API。Fabric 端可选装 Mod Menu 打开配置界面。
-
-**建议新建世界。** 精简版沿用原版的模组 ID `justarod`，请勿与原版一起加载。旧存档中的已删除实体、方块和物品可能丢失。尝试迁移前请备份整个存档，在副本上测试。
+**请勿用 1.20.1 打开 26.1.2 的存档。** 精简版沿用原版的模组 ID `justarod`，同一个实例中只放一个版本。更换模组前请备份存档。
 
 ## 保留的玩法
 
@@ -23,7 +22,7 @@
 
 ## 驱虫与预防
 
-在蛔虫感染Ⅱ期服用宝塔糖，会立即清除感染并排出一只体型为 55% 的迷你野生蛔虫娘。给她喂一次甜食就能驯服。Ⅱ期服用阿苯达唑片则只清除感染。Ⅰ期两种药都直接清除感染，Ⅲ期和Ⅳ期仍会排出成体。
+在蛔虫感染Ⅱ期服用宝塔糖，会立即清除感染并排出一只体型为 55% 的迷你野生蛔虫娘。给她喂一次甜食就能驯服。Ⅱ期服用阿苯达唑片则只清除感染。Ⅰ期两种药都直接清除感染，Ⅲ期和Ⅳ期仍会排出成体。服药后中途退出游戏，重登时会按服药时的阶段和剩余进度继续。
 
 宝塔糖提供 **1 小时**蛔虫感染防护，阿苯达唑片提供 **2 小时**。健康时也能提前服用。再次服药时，取当前剩余时间和新药防护时长中较长的一个，时长不累加。
 
@@ -31,7 +30,7 @@
 
 ## 木碗携带与厨具意外
 
-**潜行并拿空碗右键蛆娘**可以带走一只，右键普通地面放出。生存模式会返还空碗。名字、驯服关系、体型、清洁度、烟灰和冷却随身保留，背包里的物品掉在原地。
+**潜行并拿空碗右键蛆娘**可以带走一只，右键普通地面放出。生存模式会返还空碗。名字、驯服关系、体型、清洁度、烟灰、消化进度和冷却随身保留，背包里的物品掉在原地。
 
 - **冷水炼药锅**可以清洗蛆娘。将碗里的她放进冷水锅，或让她自己走进水中。洗净消耗一层水，也可以直接用海绵、湿海绵或水桶右键她。
 - **加热的装水炼药锅**会让她自行跳出。掉进去和用碗放进去的效果相同。空手右键她或锅就能提前抱出，增加最多 3 点信任。移走热源、倒掉水或拆锅也会结束这次意外。
@@ -85,18 +84,38 @@
 | `/ascaris chest reset` | 恢复正常体型并解除依附 |
 | `/maggot pair` | 并排召唤两种形态的蛆娘 |
 | `/maggot dance` | 在前方空地启动双人舞 |
-| `B` 和 `X` | 默认分别用于管理贴贴的蛆娘和放下身上的蛆娘 |
+| `B` | 管理贴贴的蛆娘 |
+| `X` | 解除缠绕、贴贴或神经连接 |
+| `R` | 挣脱缠绕，在神经连接时让蛔虫娘坐下 |
+| `G` | 神经连接时切换爬行 |
+| `J` | 离开体内维度 |
 
 配置文件为 `config/justarod.json`。`inside_body.enabled` 控制体内探访，`ascaris.yandere` 控制蛔虫娘的病娇行为。
 
+## 1.20.1 的版本差异
+
+- 体型使用模组属性 `justarod:scale` 和 `justarod:player.cute_scale`。例如，启用指令后用 `/attribute @s justarod:player.cute_scale base set 0.5` 将玩家设为半高，改回 `1` 即可恢复。
+- 这一版的原版游戏没有重锤和沉重核心。要让蛆娘变成薄饼，可用铁块或任意磨损程度的铁砧。幼猫的嘶声使用本版的猫嘶声。
+- 主人可拿箱子、陷阱箱或木桶右键打开蛆娘的小背包，无需开启收纳袋实验功能。
+
 ## 构建与验证
 
-安装 JDK 25 后，在项目根目录用 PowerShell 执行以下命令。
+安装 JDK 17，确认 `java -version` 对应 Java 17。在本分支根目录用 PowerShell 执行以下命令。第一次构建需要联网下载依赖。
 
 ```powershell
-.\gradlew.bat build :common:verifyMixins
+.\gradlew.bat clean build
 ```
 
-构建包含 Fabric 服务端 GameTest 和 Mixin 目标校验。完整安装包位于 `fabric/build/libs` 和 `neoforge/build/libs`。带有 `-thin` 或 `-sources` 后缀的文件不用于安装。
+安装包位于 `build/libs/JustARod-forge-1.20.1-1.5.4-duo.jar`。该文件经过 Forge 重映射，不含 GeckoLib、测试类或测试结构。Linux 和 macOS 可将 `.\gradlew.bat` 换成 `./gradlew`。
+
+以下验证命令可按需逐条执行。两套服务端测试分别使用 `run/gameTestServer` 和 `run/fullCookingGameTestServer`，都不会修改玩家实例的配置。
+
+```powershell
+.\gradlew.bat runGameTestServer
+.\gradlew.bat runGameTestServer -PfullCookingTest
+.\gradlew.bat runClient -PclientGameTest
+```
+
+客户端测试需要支持 OpenGL 的桌面环境。它会在 `run/clientGameTest` 新建临时平坦世界，检查体内探访、实体和物品渲染、复眼视角、配置界面、缩放及存档重载。截图位于该目录的 `screenshots` 子目录。
 
 原作者为 CrystalNeko，许可证见 [LICENSE.txt](LICENSE.txt)。

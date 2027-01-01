@@ -28,6 +28,7 @@ public abstract class PlayerMixin implements AscarisHost {
             SynchedEntityData.defineId(Player.class, EntityDataSerializers.BOOLEAN);
     @Unique private float justarod$previousScale = 1;
     @Unique private int justarod$infectionTicks;
+    @Unique private AscarisInfectionController.ExpulsionTask justarod$expulsion;
     @Unique private CompoundTag justarod$hosted;
 
     @Inject(method = "defineSynchedData", at = @At("TAIL"))
@@ -52,6 +53,21 @@ public abstract class PlayerMixin implements AscarisHost {
             ((Player) (Object) this).getEntityData().set(JUSTAROD_INFECTION, next);
         }
         justarod$infectionTicks = next;
+        if (justarod$expulsion != null && AscarisInfectionController.stageOf(next) < justarod$expulsion.stage()) {
+            justarod$expulsion = null;
+        }
+    }
+
+    @Override
+    public AscarisInfectionController.ExpulsionTask getAscarisExpulsion() {
+        return justarod$expulsion;
+    }
+
+    @Override
+    public void setAscarisExpulsion(AscarisInfectionController.ExpulsionTask task) {
+        // A stage III dose may finish during stage IV, but the reverse indicates stale data.
+        justarod$expulsion = task != null && AscarisInfectionController.stageOf(justarod$infectionTicks) >= task.stage()
+                ? task : null;
     }
 
     @Override
@@ -74,6 +90,7 @@ public abstract class PlayerMixin implements AscarisHost {
     private void justarod$load(CompoundTag input, CallbackInfo ci) {
         CompoundTag tag = JRNbtBridge.read(input);
         setAscaris(JRNbtBridge.getIntOr(tag, "Ascaris", 0));
+        setAscarisExpulsion(AscarisInfectionController.ExpulsionTask.load(tag.getCompound("Expulsion")));
         setHostedAscarisNbt(tag.getCompound("HostedAscaris").copy());
     }
 
@@ -81,6 +98,7 @@ public abstract class PlayerMixin implements AscarisHost {
     private void justarod$save(CompoundTag output, CallbackInfo ci) {
         CompoundTag tag = new CompoundTag();
         if (justarod$infectionTicks > 0) tag.putInt("Ascaris", justarod$infectionTicks);
+        if (justarod$expulsion != null) tag.put("Expulsion", justarod$expulsion.save());
         if (justarod$hosted != null) tag.put("HostedAscaris", justarod$hosted.copy());
         JRNbtBridge.store(tag, output);
     }

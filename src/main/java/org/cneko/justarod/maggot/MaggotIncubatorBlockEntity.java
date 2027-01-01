@@ -110,6 +110,9 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
             be.hatchNow(sl);
         } else if (be.progress % 40 == 0) {
             be.sync();
+        } else {
+            // Save every change even between the less frequent client updates.
+            be.setChanged();
         }
     }
 
@@ -128,8 +131,14 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
             }
             maggot.setPos(worldPosition.getX() + 0.5, worldPosition.getY() + 1.05, worldPosition.getZ() + 0.5);
             Player owner = ownerUuid != null ? level.getPlayerByUUID(ownerUuid) : null;
-            if (owner != null) {
-                maggot.tame(owner);
+            if (ownerUuid != null) {
+                if (owner != null) {
+                    maggot.tame(owner);
+                } else {
+                    // The breeder may be offline or in another dimension when the chunk ticks.
+                    maggot.setTame(true);
+                    maggot.setOwnerUUID(ownerUuid);
+                }
                 maggot.setTrust(100);
             }
             maggot.playTransientPose(MaggotPoseState.HAPPY, 60);

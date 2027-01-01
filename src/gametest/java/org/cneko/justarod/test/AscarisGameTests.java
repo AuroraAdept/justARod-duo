@@ -378,9 +378,12 @@ public class AscarisGameTests {
     @GameTest(template = "test_empty", timeoutTicks = 60)
     public void endReturnAndDeathRestoreTheCorrectPlayerState(GameTestHelper h) {
         ServerPlayer host = survivalPlayer(h, 2.5, 4.5);
-        AscarisInfectionController.setStageForCommand(host, 2);
+        AscarisInfectionController.setStageForCommand(host, 3);
         host.addEffect(new MobEffectInstance(JREffects.ASCARIS_PROTECTION_EFFECT, 74_231));
         host.addEffect(new MobEffectInstance(JREffects.WARM_BELLY_EFFECT, 617, 1));
+        h.assertTrue(AscarisInfectionController.administerDewormer(host, AscarisInfectionController.DRUG_PAGODA, host),
+                "A pending expulsion can span a player instance replacement");
+        var originalTask = ((AscarisHost) host).getAscarisExpulsion();
         int infection = ((AscarisHost) host).getAscaris();
         var returning = MockPlayers.restoredCopy(host, true);
         h.assertTrue(infection > 0 && ((AscarisHost) returning).getAscaris() == infection,
@@ -394,13 +397,17 @@ public class AscarisGameTests {
                     "End return copies the remaining effect duration and amplifier");
         }
         assertProtection(h, returning, 74_231);
+        h.assertTrue(originalTask != null && originalTask.resume().equals(((AscarisHost) returning).getAscarisExpulsion()),
+                "End return resumes the same dose and remaining duration");
 
         var respawned = MockPlayers.restoredCopy(host, false);
-        h.assertTrue(((AscarisHost) respawned).getAscaris() == 0
+        h.assertTrue(((AscarisHost) respawned).getAscaris() == 0 && !AscarisInfectionController.isExpelling(respawned)
                         && !respawned.hasEffect(JREffects.ASCARIS_INFECTION_EFFECT)
                         && !respawned.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)
                         && !respawned.hasEffect(JREffects.WARM_BELLY_EFFECT),
-                "Death clears wild infection, protection and temporary effects");
+                "Death clears wild infection, pending dose, protection and temporary effects");
+        AscarisInfectionController.cureCleanly(host);
+        h.assertTrue(!AscarisInfectionController.isExpelling(host), "Explicit cure cancels the pending dose");
 
         // 维度不同，主人在主世界，蛔虫娘在下界。受致命伤时仍能根据 UUID 回到主人身边。
         ServerPlayer owner = survivalPlayer(h, 6.5, 4.5);

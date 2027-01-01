@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.tooltip.DefaultTooltipPositioner;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.cneko.justarod.config.ConfigBuilder;
@@ -28,8 +29,8 @@ public final class JRConfigScreen extends Screen {
     private final Map<String, List<String>> groups = new LinkedHashMap<>();
     private final Set<String> collapsed = new HashSet<>();
     private final List<Label> labels = new ArrayList<>();
-    private int first, count, visible, left, right;
-    private record Label(String key, int y) {}
+    private int first, count, visible, left, right, inputWidth;
+    private record Label(String text, Tooltip hint, int y) {}
 
     public JRConfigScreen(Screen parent) {
         super(Component.translatable(PREFIX + "title"));
@@ -45,6 +46,7 @@ public final class JRConfigScreen extends Screen {
         labels.clear();
         left = Math.max(16, (width - 410) / 2);
         right = width - left;
+        inputWidth = Mth.clamp((right - left) / 3, 50, 84);
         List<String> rows = new ArrayList<>();
         groups.forEach((group, keys) -> {
             rows.add(group);
@@ -69,33 +71,41 @@ public final class JRConfigScreen extends Screen {
         }
         int y = height - 28;
         int mid = width / 2;
+        int buttonWidth = Mth.clamp((right - left - 64) / 2, 24, 94);
         addRenderableWidget(Button.builder(Component.literal("↑"), b -> scroll(-visible))
                 .bounds(left, y, 22, 20).build()).active = first > 0;
         addRenderableWidget(Button.builder(Component.literal("↓"), b -> scroll(visible))
                 .bounds(right - 22, y, 22, 20).build()).active = first + visible < count;
         addRenderableWidget(Button.builder(Component.translatable(PREFIX + "button.quit"), b -> onClose())
-                .bounds(mid - 99, y, 94, 20).build());
+                .bounds(mid - 5 - buttonWidth, y, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.translatable(PREFIX + "button.apply"), b -> {
             JRConfig.save();
             rebuildWidgets();
-        }).bounds(mid + 5, y, 94, 20).build());
+        }).bounds(mid + 5, y, buttonWidth, 20).build());
     }
 
     private void addSetting(String key, int y) {
         ConfigBuilder.Entry entry = CONFIG.getExist(key);
-        labels.add(new Label(key, y));
-        int x = right - 84;
-        var hint = Tooltip.create(Component.literal(CONFIG.get(key).comment));
+        int x = right - inputWidth;
+        Component name = Component.translatable(PREFIX + "key." + key);
+        int available = Math.max(0, x - left - 14);
+        String label = font.width(name) <= available ? name.getString()
+                : font.substrByWidth(name, Math.max(0, available - font.width("…"))).getString() + "…";
+        // The Tooltip overload wraps both languages, including explicit line breaks in the comment.
+        Tooltip hint = Tooltip.create(Component.empty().append(name).append("\n")
+                .append(Component.literal(key).withStyle(ChatFormatting.GRAY)).append("\n")
+                .append(Component.literal(entry.comment).withStyle(ChatFormatting.LIGHT_PURPLE)));
+        labels.add(new Label(label, hint, y));
         if (entry.value instanceof Boolean enabled) {
             var button = Button.builder(toggle(enabled), b -> {
                 boolean next = !Boolean.TRUE.equals(CONFIG.getExist(key).value);
                 CONFIG.getConfig().set(key, next);
                 b.setMessage(toggle(next));
-            }).bounds(x, y, 84, 20).build();
+            }).bounds(x, y, inputWidth, 20).build();
             button.setTooltip(hint);
             addRenderableWidget(button);
         } else {
-            EditBox box = new EditBox(font, x, y, 84, 20, Component.translatable(PREFIX + "key." + key));
+            EditBox box = new EditBox(font, x, y, inputWidth, 20, name);
             box.setMaxLength(32);
             box.setValue(entry.value.toString());
             box.setResponder(value -> box.setTextColor(CONFIG.setFromText(key, value) ? 0xffffff : 0xff6666));
@@ -117,6 +127,19 @@ public final class JRConfigScreen extends Screen {
     }
 
     @Override
+    public void tick() {
+        if (getFocused() instanceof EditBox box) box.tick();
+    }
+
+    @Override
+    public boolean mouseClicked(double x, double y, int button) {
+        boolean handled = super.mouseClicked(x, y, button);
+        // A paging or group button can rebuild the list before vanilla assigns focus to the clicked widget.
+        if (!handled || !children().contains(getFocused())) setFocused(null);
+        return handled;
+    }
+
+    @Override
     public boolean mouseScrolled(double x, double y, double delta) {
         scroll(-(int) Math.signum(delta));
         return true;
@@ -133,11 +156,9 @@ public final class JRConfigScreen extends Screen {
             g.fill(right + 3, start, right + 5, start + visible * (bottom - TOP) / count, 0xffffb6d8);
         }
         for (Label label : labels) {
-            Component text = Component.translatable(PREFIX + "key." + label.key);
-            g.drawString(font, font.substrByWidth(text, right - left - 100).getString(), left + 7, label.y + 6, 0xffffe7ee);
-            if (mouseX >= left && mouseX < right - 86 && mouseY >= label.y && mouseY < label.y + 20) {
-                setTooltipForNextRenderPass(List.of(text.getVisualOrderText(),
-                        Component.literal(CONFIG.get(label.key).comment).getVisualOrderText()));
+            g.drawString(font, label.text, left + 7, label.y + 6, 0xffffe7ee);
+            if (mouseX >= left && mouseX < right - inputWidth && mouseY >= label.y && mouseY < label.y + 20) {
+                setTooltipForNextRenderPass(label.hint, DefaultTooltipPositioner.INSTANCE, true);
             }
         }
         super.render(g, mouseX, mouseY, partialTick);

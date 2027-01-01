@@ -5,6 +5,10 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.SpawnPlacements;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraftforge.event.entity.SpawnPlacementRegisterEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.EntityAttributeModificationEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -35,6 +39,7 @@ public final class Justarod {
         var bus = context.getModEventBus();
         bus.addListener(this::register);
         bus.addListener(this::attributes);
+        bus.addListener(this::spawnPlacements);
         bus.addListener(this::playerAttributes);
         JRPackets.init();
         MaggotCookingCondition.init();
@@ -57,6 +62,11 @@ public final class Justarod {
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(JREntities.ASCARIS, AscarisEntity.createAscarisAttributes().build());
         event.put(JREntities.MAGGOT, MaggotEntity.createMaggotAttributes().build());
+    }
+
+    private void spawnPlacements(SpawnPlacementRegisterEvent event) {
+        event.register(JREntities.MAGGOT, SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                Mob::checkMobSpawnRules, SpawnPlacementRegisterEvent.Operation.REPLACE);
     }
 
     private void playerAttributes(EntityAttributeModificationEvent event) {

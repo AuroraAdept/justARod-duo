@@ -1,6 +1,7 @@
 package org.cneko.justarod.test;
 
 import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -95,10 +96,30 @@ public final class DuoClientGameTests {
         eye(ctx, 2, MaggotClientState.EYE_MODE_REAR, "maggot-rear");
         eye(ctx, 3, MaggotClientState.EYE_MODE_360, "maggot-panorama");
         eye(ctx, 4, MaggotClientState.EYE_MODE_OFF, null);
-        ctx.runOnClient(mc -> mc.setScreen(new JRConfigScreen(null)));
+        ctx.runOnClient(mc -> {
+            var screen = new JRConfigScreen(null);
+            mc.setScreen(screen);
+            screen.resize(mc, 320, 240);
+            checkLayout(screen);
+            var group = (AbstractWidget) screen.children().get(0);
+            check(group.getMessage().getString().startsWith("−") && screen.mouseClicked(160, 40, 0),
+                    "The first group is expanded and clickable");
+            screen.mouseReleased(160, 40, 0);
+            check(((AbstractWidget) screen.children().get(0)).getMessage().getString().startsWith("+"),
+                    "The first group should collapse");
+            checkLayout(screen);
+            screen.mouseClicked(160, 40, 0);
+            screen.mouseReleased(160, 40, 0);
+            screen.mouseScrolled(160, 70, -1);
+            checkLayout(screen);
+            screen.mouseScrolled(160, 70, 1);
+            screen.resize(mc, mc.getWindow().getGuiScaledWidth(), mc.getWindow().getGuiScaledHeight());
+            checkLayout(screen);
+        });
         ctx.waitTicks(4);
         ctx.takeScreenshot("duo-config");
-        ctx.runOnClient(mc -> mc.setScreen(null));
+        ctx.runOnClient(mc -> mc.screen.onClose());
+        ctx.waitFor(mc -> mc.screen == null);
         ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 0.4));
         ctx.waitFor(mc -> Math.abs(CuteScaleController.physicalScale(mc.player) - 0.4f) < 0.01);
         ctx.runOnClient(mc -> {
@@ -116,6 +137,23 @@ public final class DuoClientGameTests {
         ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 1));
         ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
         ctx.waitFor(mc -> Math.abs(mc.player.getBbHeight() - 1.8) < 0.02);
+    }
+
+    private static void checkLayout(JRConfigScreen screen) {
+        var widgets = screen.children().stream().map(AbstractWidget.class::cast).toList();
+        check(widgets.size() >= 5, "Config page should contain settings and navigation");
+        for (int i = 0; i < widgets.size(); ++i) {
+            var a = widgets.get(i);
+            int right = a.getX() + a.getWidth();
+            int bottom = a.getY() + a.getHeight();
+            check(a.getX() >= 0 && a.getY() >= 0 && right <= screen.width && bottom <= screen.height,
+                    "Config control out of bounds");
+            for (int k = 0; k < i; ++k) {
+                var b = widgets.get(k);
+                check(a.getX() >= b.getX() + b.getWidth() || right <= b.getX()
+                        || a.getY() >= b.getY() + b.getHeight() || bottom <= b.getY(), "Overlapping config controls");
+            }
+        }
     }
 
     private static void eye(ClientGameTestContext ctx, int command, int mode, String file) {

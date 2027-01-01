@@ -2,7 +2,6 @@ package org.cneko.justarod.mixin.client;
 
 import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
-import org.cneko.justarod.client.maggot.MaggotClientState;
 import org.cneko.justarod.client.maggot.MaggotCompoundEyeRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -28,8 +27,7 @@ public abstract class CompanionVisionMixin {
 
     @Inject(method = "renderItemInHand", at = @At("HEAD"), cancellable = true)
     private void justarod$hideHandDuringCompoundCapture(CallbackInfo ci) {
-        if (MaggotCompoundEyeRenderer.isCapturingAux()
-                || (MaggotClientState.hasCompoundVision() && MaggotClientState.isPanorama360())) {
+        if (MaggotCompoundEyeRenderer.isCameraOverrideActive()) {
             ci.cancel();
         }
     }

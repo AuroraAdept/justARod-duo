@@ -60,13 +60,12 @@ public final class MaggotCookingController {
      */
     public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand,
                                                 net.minecraft.world.phys.BlockHitResult hit) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (player.isSpectator() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         BlockPos pos = hit.getBlockPos();
-        if (player.getItemInHand(hand).isEmpty() && level.getBlockState(pos).is(Blocks.WATER_CAULDRON)
-                && level instanceof ServerLevel server) {
-            MaggotEntity pet = findCookingMaggotAt(server, pos);
+        if (player.getItemInHand(hand).isEmpty() && level.getBlockState(pos).is(Blocks.WATER_CAULDRON)) {
+            MaggotEntity pet = findCookingMaggotAt(level, pos);
             if (pet != null && pet.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
-                pet.accidents.rescue(server, player);
+                if (level instanceof ServerLevel server) pet.accidents.rescue(server, player);
                 return InteractionResult.SUCCESS;
             }
         }

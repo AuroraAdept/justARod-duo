@@ -95,6 +95,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -242,6 +243,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_COOK_PROGRESS =
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<BlockPos>> DATA_COOK_POS =
+            SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
     private static final EntityDataAccessor<Integer> DATA_SOOT =
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> DATA_SOOT_REACTION =
@@ -325,8 +328,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     // ===== 活体烹煮 / 锅内挣扎状态 =====
     @Nullable
-    private BlockPos cookingPotPos = null;
-    @Nullable
     private UUID cookingChefUuid = null;
     private int cookingTicks = 0;
     private int cookingDuration = 220;
@@ -387,6 +388,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         builder.define(DATA_BACKPACK_USED, 0);
         builder.define(DATA_COOK_MODE, COOK_MODE_NONE);
         builder.define(DATA_COOK_PROGRESS, 0);
+        builder.define(DATA_COOK_POS, Optional.empty());
         builder.define(DATA_DANCE_START, -1L);
         builder.define(DATA_SOOT, MaggotAccidents.CLEAN);
         builder.define(DATA_SOOT_REACTION, -1L);
@@ -2582,6 +2584,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         boolean isGlow = stack.is(Items.GLOW_BERRIES);
         boolean isHoney = stack.is(Items.HONEY_BOTTLE);
         boolean isChorus = stack.is(Items.CHORUS_FRUIT);
+        boolean rotten = stack.is(Items.ROTTEN_FLESH) || stack.is(Items.SPIDER_EYE) || stack.is(Items.POISONOUS_POTATO);
 
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
@@ -2600,7 +2603,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         partBribeSuppressTicks = 240;
         if (isGarbage) {
             playTransientMood(MOOD_FEAST, 55);
-            boolean rotten = stack.is(Items.ROTTEN_FLESH) || stack.is(Items.SPIDER_EYE) || stack.is(Items.POISONOUS_POTATO);
             setStomachContent(rotten ? STOMACH_ROT_GREEN : STOMACH_FLESH_RED, 260);
             level.playSound(null, blockPosition(), JRSounds.MAGGOT_HOOK_SCRAPE, SoundSource.NEUTRAL, 0.72f, 1.25f);
         } else {
@@ -3278,8 +3280,10 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public int getCookProgress() { return entityData.get(DATA_COOK_PROGRESS); }
     public void setCookModeInternal(int mode) { entityData.set(DATA_COOK_MODE, Mth.clamp(mode, COOK_MODE_NONE, COOK_MODE_ESCAPE)); }
     public void setCookProgressInternal(int progress) { entityData.set(DATA_COOK_PROGRESS, Mth.clamp(progress, 0, 100)); }
-    @Nullable public BlockPos getCookingPotPos() { return cookingPotPos; }
-    public void setCookingPotPos(@Nullable BlockPos pos) { this.cookingPotPos = pos; }
+    @Nullable public BlockPos getCookingPotPos() { return entityData.get(DATA_COOK_POS).orElse(null); }
+    public void setCookingPotPos(@Nullable BlockPos pos) {
+        entityData.set(DATA_COOK_POS, Optional.ofNullable(pos).map(BlockPos::immutable));
+    }
     @Nullable public UUID getCookingChefUuid() { return cookingChefUuid; }
     public void setCookingChefUuid(@Nullable UUID uuid) { this.cookingChefUuid = uuid; }
     public int getCookingTicks() { return cookingTicks; }
@@ -3294,7 +3298,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public void clearCookingRuntimeState() {
         setCookModeInternal(COOK_MODE_NONE);
         setCookProgressInternal(0);
-        this.cookingPotPos = null;
+        setCookingPotPos(null);
         this.cookingChefUuid = null;
         this.cookingTicks = 0;
         this.cookingEscapeChecked = false;
@@ -3371,6 +3375,32 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     // ===== 存档读写 =====
 
+    // 碗和罐沿用短键名，实体存档沿用 Maggot 前缀和原有的 StomachContent 键。
+    void saveFeedingState(CompoundTag out, boolean portable) {
+        String prefix = portable ? "" : "Maggot";
+        out.putInt(prefix + "Flavor", getFlavorType());
+        out.putInt(prefix + "FlavorTicks", flavorTicks);
+        out.putInt(portable ? "Stomach" : "MaggotStomachContent", getStomachContent());
+        out.putInt(prefix + "StomachTicks", stomachContentTicks);
+        out.putInt(prefix + "DigestionPoints", digestionPoints);
+    }
+
+    void loadFeedingState(CompoundTag in, boolean portable) {
+        String prefix = portable ? "" : "Maggot";
+        setFlavorType(JRNbtBridge.getIntOr(in, prefix + "Flavor", FLAVOR_NONE));
+        int stomach = JRNbtBridge.getIntOr(in, portable ? "Stomach" : "MaggotStomachContent", STOMACH_EMPTY);
+        // 旧碗/罐缺少倒计时。口味按原喂食时长补一次，胃内容沿用原来放出时的 600 刻。
+        int legacyFlavorTicks = switch (getFlavorType()) {
+            case FLAVOR_GLOW, FLAVOR_HONEY -> 1200;
+            case FLAVOR_CHORUS -> 400;
+            default -> 0;
+        };
+        flavorTicks = Math.max(0, JRNbtBridge.getIntOr(in, prefix + "FlavorTicks", portable ? legacyFlavorTicks : 0));
+        setStomachContent(stomach, JRNbtBridge.getIntOr(in, prefix + "StomachTicks",
+                portable && stomach != STOMACH_EMPTY ? 600 : 0));
+        digestionPoints = Math.max(0, JRNbtBridge.getIntOr(in, prefix + "DigestionPoints", 0));
+    }
+
     @Override
     public void addAdditionalSaveData(CompoundTag out) {
         super.addAdditionalSaveData(out);
@@ -3380,18 +3410,15 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         out.putInt("MaggotHunger", getHunger());
         out.putInt("MaggotTrust", getTrust());
         out.putInt("MaggotCleanliness", getCleanliness());
-        out.putInt("MaggotFlavor", getFlavorType());
-        out.putInt("MaggotFlavorTicks", flavorTicks);
+        saveFeedingState(out, false);
         out.putFloat("MaggotVisualScale", getVisualScale());
         out.putBoolean("MaggotManualPose", manualPoseHold);
-        out.putInt("MaggotDigestionPoints", digestionPoints);
         out.putInt("MaggotMood", manualMoodHold ? getMoodState() : MOOD_NORMAL);
         out.putBoolean("MaggotManualMood", manualMoodHold);
-        out.putInt("MaggotStomachContent", getStomachContent());
-        out.putInt("MaggotStomachTicks", stomachContentTicks);
         out.putInt("MaggotCookMode", getCookMode());
         out.putInt("MaggotCookTicks", cookingTicks);
         out.putInt("MaggotCookDuration", cookingDuration);
+        BlockPos cookingPotPos = getCookingPotPos();
         if (cookingPotPos != null) {
             out.putInt("MaggotCookX", cookingPotPos.getX());
             out.putInt("MaggotCookY", cookingPotPos.getY());
@@ -3415,30 +3442,26 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         setHunger(JRNbtBridge.getIntOr(in, "MaggotHunger", 70));
         setTrust(JRNbtBridge.getIntOr(in, "MaggotTrust", 35));
         setCleanliness(JRNbtBridge.getIntOr(in, "MaggotCleanliness", isWild() ? 15 : 100));
-        setFlavorType(JRNbtBridge.getIntOr(in, "MaggotFlavor", FLAVOR_NONE));
-        flavorTicks = Math.max(0, JRNbtBridge.getIntOr(in, "MaggotFlavorTicks", 0));
+        loadFeedingState(in, false);
         setVisualScale(JRNbtBridge.getFloatOr(in, "MaggotVisualScale", 1.0f));
         manualPoseHold = JRNbtBridge.getBooleanOr(in, "MaggotManualPose", false);
-        digestionPoints = Math.max(0, JRNbtBridge.getIntOr(in, "MaggotDigestionPoints", 0));
         manualMoodHold = JRNbtBridge.getBooleanOr(in, "MaggotManualMood", false);
         setMoodState(manualMoodHold ? JRNbtBridge.getIntOr(in, "MaggotMood", MOOD_NORMAL) : MOOD_NORMAL);
-        setStomachContent(JRNbtBridge.getIntOr(in, "MaggotStomachContent", STOMACH_EMPTY),
-                Math.max(0, JRNbtBridge.getIntOr(in, "MaggotStomachTicks", 0)));
         int savedCookMode = JRNbtBridge.getIntOr(in, "MaggotCookMode", COOK_MODE_NONE);
         setCookModeInternal(savedCookMode);
         cookingTicks = Math.max(0, JRNbtBridge.getIntOr(in, "MaggotCookTicks", 0));
         cookingDuration = Math.max(40, JRNbtBridge.getIntOr(in, "MaggotCookDuration", 220));
         if (savedCookMode != COOK_MODE_NONE) {
-            cookingPotPos = new BlockPos(
+            setCookingPotPos(new BlockPos(
                     JRNbtBridge.getIntOr(in, "MaggotCookX", blockPosition().getX()),
                     JRNbtBridge.getIntOr(in, "MaggotCookY", blockPosition().getY()),
                     JRNbtBridge.getIntOr(in, "MaggotCookZ", blockPosition().getZ())
-            );
+            ));
             setCookProgressInternal((cookingTicks * 100) / Math.max(1, cookingDuration));
             setMoodState(savedCookMode == COOK_MODE_ONSEN || (savedCookMode != COOK_MODE_ESCAPE && !JRConfig.isMaggotCookingEnabled())
                     ? MOOD_COOKING_ONSEN : MOOD_COOKING_STRUGGLE);
         } else {
-            cookingPotPos = null;
+            setCookingPotPos(null);
         }
         String chefStr = JRNbtBridge.getStringOr(in, "MaggotCookChef", "");
         if (!chefStr.isEmpty()) {
@@ -3810,10 +3833,14 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             if (distSq <= 2.25 && Math.abs(targetItem.getY() - maggot.getY()) <= 1.35
                     && maggot.hasDirectSightTo(targetItem.getBoundingBox().getCenter())
                     && maggot.level() instanceof ServerLevel sl) {
-                ItemStack st = targetItem.getItem();
+                ItemStack st = targetItem.getItem().copy();
                 Entity thrower = targetItem.getOwner();
                 st.shrink(1);
-                if (st.isEmpty()) targetItem.discard();
+                if (st.isEmpty()) {
+                    targetItem.discard();
+                } else {
+                    targetItem.setItem(st);
+                }
                 if (thrower instanceof Player) {
                     maggot.playMaggotVoice(MaggotVoice.FEED, 0.8f, 34);
                 }

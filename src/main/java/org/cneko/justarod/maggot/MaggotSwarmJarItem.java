@@ -87,8 +87,7 @@ public class MaggotSwarmJarItem extends Item {
     public static CompoundTag serializeMaggot(MaggotEntity m) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Variant", m.getVariant());
-        tag.putInt("Flavor", m.getFlavorType());
-        tag.putInt("Stomach", m.getStomachContent());
+        m.saveFeedingState(tag, true);
         tag.putInt("Cleanliness", m.getCleanliness());
         tag.putInt("Hunger", m.getHunger());
         tag.putInt("Trust", m.getTrust());
@@ -117,11 +116,7 @@ public class MaggotSwarmJarItem extends Item {
         } else {
             maggot.configureAsArtificial();
         }
-        maggot.setFlavorType(JRNbtBridge.getIntOr(tag, "Flavor", MaggotEntity.FLAVOR_NONE));
-        int stomach = JRNbtBridge.getIntOr(tag, "Stomach", MaggotEntity.STOMACH_EMPTY);
-        if (stomach != MaggotEntity.STOMACH_EMPTY) {
-            maggot.setStomachContent(stomach, 600);
-        }
+        maggot.loadFeedingState(tag, true);
         maggot.setCleanliness(JRNbtBridge.getIntOr(tag, "Cleanliness", variant == MaggotEntity.VARIANT_WILD ? 20 : 100));
         maggot.setHunger(JRNbtBridge.getIntOr(tag, "Hunger", 75));
         maggot.setTrust(JRNbtBridge.getIntOr(tag, "Trust", 40));

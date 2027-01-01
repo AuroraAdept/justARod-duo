@@ -27,7 +27,10 @@ import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * 粉白蛔虫娘「体内共生寄宿 + 自动钻入 + 领地意识强制驱逐」总控器：
@@ -42,6 +45,9 @@ public final class AscarisHostController {
     private static final DustParticleOptions PINK_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFF9EC4).toVector3f(), 0.95f);
     private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFFF2F7).toVector3f(), 0.8f);
     private static final DustParticleOptions YANDERE_DUST = new DustParticleOptions(Vec3.fromRGB24(0xC2184E).toVector3f(), 1.0f);
+
+    // 服务器线程内 Forge 的实体加入、移除事件可同步回调。一次只允许同一宿主转移一只实体。
+    private static final Set<UUID> TRANSFERRING_HOSTS = new HashSet<>();
 
     private AscarisHostController() {
     }
@@ -70,7 +76,15 @@ public final class AscarisHostController {
         if (!"manual".equals(reason) && host.level().dimension().equals(org.cneko.justarod.body.BodyWorld.DIMENSION)) {
             return false;
         }
+        if (!TRANSFERRING_HOSTS.add(host.getUUID())) return false;
+        try {
+            return storeResident(ascaris, host, reason);
+        } finally {
+            TRANSFERRING_HOSTS.remove(host.getUUID());
+        }
+    }
 
+    private static boolean storeResident(AscarisEntity ascaris, ServerPlayer host, String reason) {
         ServerLevel level = (ServerLevel) host.level();
         boolean crossDistance = ascaris.level() != host.level() || ascaris.distanceToSqr(host) > 36.0;
 
@@ -98,6 +112,8 @@ public final class AscarisHostController {
         // 完整序列化保存个体状态
         CompoundTag saved = serializeAscaris(ascaris);
         p.setHostedAscarisNbt(saved);
+        ascaris.takeCarriedFetchItem();
+        ascaris.remove(Entity.RemovalReason.DISCARDED);
 
         // 若跨距离/跨维度紧急钻回，在原位置也播一段粉白消散螺旋特效
         if (crossDistance && ascaris.level() instanceof ServerLevel originLevel) {
@@ -139,7 +155,6 @@ public final class AscarisHostController {
         JRPackets.send(host, new AscarisVisualEventPayload(
                 AscarisVisualEventPayload.EVENT_BELLY_RUMBLE, host.getId(), 3, 0));
 
-        ascaris.remove(Entity.RemovalReason.DISCARDED);
         syncHostSummaryToClient(host);
 
         if (prevWild > 0) {
@@ -167,11 +182,17 @@ public final class AscarisHostController {
     @Nullable
     public static AscarisEntity summonFromHostBody(ServerPlayer host, boolean forcedByDewormer, boolean harshDewormer) {
         CompoundTag saved = getHostedTag(host);
-        if (saved == null) return null;
+        if (saved == null || !TRANSFERRING_HOSTS.add(host.getUUID())) return null;
+        try {
+            return releaseResident(host, saved, forcedByDewormer, harshDewormer);
+        } finally {
+            TRANSFERRING_HOSTS.remove(host.getUUID());
+        }
+    }
 
-        AscarisHost p = (AscarisHost) (Object) host;
-        p.setHostedAscarisNbt(null);
-
+    @Nullable
+    private static AscarisEntity releaseResident(ServerPlayer host, CompoundTag saved,
+                                                 boolean forcedByDewormer, boolean harshDewormer) {
         ServerLevel level = (ServerLevel) host.level();
 
         AscarisEntity ascaris = JREntities.ASCARIS.create(level);
@@ -194,6 +215,19 @@ public final class AscarisHostController {
             }
             ascaris.setPoseState(harshDewormer ? AscarisPoseState.COLLAPSE : AscarisPoseState.CURL_UP);
             ascaris.setHealth(Math.max(4.0f, ascaris.getHealth() - (harshDewormer ? 8.0f : 3.0f)));
+        } else {
+            ascaris.playTransientPose(AscarisPoseState.WAVE, 52);
+        }
+
+        // 若其他模组取消生成，寄宿数据和携带物品仍由玩家持有，之后可以重试。
+        if (!level.addFreshEntity(ascaris)) {
+            ascaris.takeCarriedFetchItem();
+            return null;
+        }
+        ((AscarisHost) (Object) host).setHostedAscarisNbt(null);
+        syncHostSummaryToClient(host);
+
+        if (forcedByDewormer) {
             level.sendParticles(WHITE_DUST, ascaris.getX(), ascaris.getY() + 0.7, ascaris.getZ(), 18, 0.4, 0.4, 0.4, 0.05);
             level.playSound(null, host.blockPosition(), JRSounds.ASCARIS_SLITHER, SoundSource.PLAYERS, 0.95f, 0.85f);
             level.playSound(null, host.blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.PLAYERS, 0.75f, 0.78f);
@@ -206,7 +240,6 @@ public final class AscarisHostController {
                         "§d她被驱虫药熏得眼泪汪汪地滑了出来，委屈地 >~< 缩成一团发抖……"));
             }
         } else {
-            ascaris.playTransientPose(AscarisPoseState.WAVE, 52);
             level.sendParticles(PINK_DUST, ascaris.getX(), ascaris.getY() + 0.8, ascaris.getZ(), 16, 0.4, 0.4, 0.4, 0.04);
             level.sendParticles(ParticleTypes.HEART, ascaris.getX(), ascaris.getY() + 1.2, ascaris.getZ(), 6, 0.3, 0.25, 0.3, 0.02);
             level.playSound(null, host.blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.PLAYERS, 0.75f, 1.2f);
@@ -215,8 +248,6 @@ public final class AscarisHostController {
             host.sendSystemMessage(Component.literal("§d「叮铃~」" + name + " 暖呼呼地钻出来向你挥手啦！"));
         }
 
-        level.addFreshEntity(ascaris);
-        syncHostSummaryToClient(host);
         return ascaris;
     }
 
@@ -492,6 +523,7 @@ public final class AscarisHostController {
         tag.putInt("MoltProgress", a.getMoltProgress());
         tag.putInt("PiperazineResistance", a.getPiperazineResistance());
         tag.putString("BodyRegionUuid", a.getBodyRegionOwnerUuid().toString());
+        a.saveCarriedFetchItem(tag);
         if (a.hasCustomName() && a.getCustomName() != null) {
             tag.putString("CustomName", a.getCustomName().getString());
         }
@@ -509,6 +541,7 @@ public final class AscarisHostController {
         a.setMoltStage(JRNbtBridge.getIntOr(tag, "MoltStage", 1));
         a.setMoltProgress(JRNbtBridge.getIntOr(tag, "MoltProgress", 0));
         a.setPiperazineResistance(JRNbtBridge.getIntOr(tag, "PiperazineResistance", 0));
+        a.loadCarriedFetchItem(tag);
         String regionUuidStr = JRNbtBridge.getStringOr(tag, "BodyRegionUuid", "");
         if (!regionUuidStr.isEmpty()) {
             try {

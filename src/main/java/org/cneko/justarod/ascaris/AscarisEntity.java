@@ -3,6 +3,7 @@ package org.cneko.justarod.ascaris;
 import org.cneko.justarod.packet.JRPackets;
 import org.cneko.justarod.JRNbtBridge;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
@@ -2186,8 +2187,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     protected void dropCustomDeathLoot(DamageSource source, int lootingLevel, boolean recentlyHit) {
         super.dropCustomDeathLoot(source, lootingLevel, recentlyHit);
         if (!carriedFetchItem.isEmpty()) {
-            this.spawnAtLocation(carriedFetchItem.copy());
-            carriedFetchItem = ItemStack.EMPTY;
+            this.spawnAtLocation(takeCarriedFetchItem());
         }
         this.spawnAtLocation(new ItemStack(JRItems.ASCARIS_MOLT, 1 + random.nextInt(2)));
         if (random.nextFloat() < 0.45f) {
@@ -2536,6 +2536,24 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     public ItemStack getCarriedFetchItem() { return carriedFetchItem; }
 
+    // 交付、寄宿或掉落前先移交物品，避免 Forge 回调再次取走同一组物品。
+    ItemStack takeCarriedFetchItem() {
+        ItemStack stack = carriedFetchItem;
+        carriedFetchItem = ItemStack.EMPTY;
+        return stack;
+    }
+
+    void saveCarriedFetchItem(CompoundTag out) {
+        if (!carriedFetchItem.isEmpty()) {
+            out.put("CarriedFetchItem", carriedFetchItem.save(new CompoundTag()));
+        }
+    }
+
+    void loadCarriedFetchItem(CompoundTag in) {
+        carriedFetchItem = in.contains("CarriedFetchItem", Tag.TAG_COMPOUND)
+                ? ItemStack.of(in.getCompound("CarriedFetchItem").copy()) : ItemStack.EMPTY;
+    }
+
     /** 推进活体蜕皮成长周期（Ecdysis）：达 100% 时自然蜕下新鲜「粉白虫蜕」并提升体格与最大生命！ */
     public boolean advanceMoltProgress(ServerLevel level, int delta) {
         if (delta <= 0) return false;
@@ -2623,7 +2641,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     /** 狭缝卷物小助手：卷起目标掉落物并立即交给主人或衔在尾尖带回 */
     public boolean tryFetchNearbyItem(ServerLevel level, net.minecraft.world.entity.item.ItemEntity itemEnt) {
-        if (itemEnt == null || !itemEnt.isAlive() || itemEnt.getItem().isEmpty() || !carriedFetchItem.isEmpty()) {
+        if (!isAlive() || itemEnt == null || !itemEnt.isAlive() || itemEnt.getItem().isEmpty() || !carriedFetchItem.isEmpty()) {
             return false;
         }
         if (isDewormer(itemEnt.getItem())) return false;
@@ -2639,8 +2657,8 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     private void deliverCarriedItemToOwner(ServerLevel level, Player owner) {
         if (carriedFetchItem.isEmpty()) return;
-        ItemStack stack = carriedFetchItem.copy();
-        carriedFetchItem = ItemStack.EMPTY;
+        ItemStack stack = takeCarriedFetchItem();
+        String itemName = stack.getHoverName().getString();
         fetchItemCooldown = 40;
         if (!owner.getInventory().add(stack)) {
             owner.spawnAtLocation(stack, 0.25f);
@@ -2649,7 +2667,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         playVoice(JRSounds.ASCARIS_VOICE_HAPPY, 0.85f, 35, false);
         level.sendParticles(ParticleTypes.HEART, owner.getX(), owner.getY() + 1.2, owner.getZ(), 4, 0.25, 0.2, 0.25, 0.02);
         if (owner instanceof ServerPlayer sp) {
-            sp.displayClientMessage(Component.literal("§d粉白蛔虫娘钻缝用长尾帮你卷回了 §f" + stack.getHoverName().getString() + " §d~♡"), true);
+            sp.displayClientMessage(Component.literal("§d粉白蛔虫娘钻缝用长尾帮你卷回了 §f" + itemName + " §d~♡"), true);
         }
     }
 
@@ -2778,6 +2796,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         out.putInt("FlavorBuffTicks", flavorBuffTicks);
         out.putBoolean("DormantDowned", isDormantDowned());
         out.putInt("DormantRecoveryTicks", dormantRecoveryTicks);
+        saveCarriedFetchItem(out);
         if (bodyRegionUuid != null) {
             out.putString("BodyRegionUuid", bodyRegionUuid.toString());
         }
@@ -2803,6 +2822,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         flavorBuffTicks = Math.max(0, JRNbtBridge.getIntOr(in, "FlavorBuffTicks", 0));
         setDormantDowned(JRNbtBridge.getBooleanOr(in, "DormantDowned", false));
         dormantRecoveryTicks = Math.max(0, JRNbtBridge.getIntOr(in, "DormantRecoveryTicks", 0));
+        loadCarriedFetchItem(in);
         String regionStr = JRNbtBridge.getStringOr(in, "BodyRegionUuid", "");
         if (!regionStr.isEmpty()) {
             try { bodyRegionUuid = UUID.fromString(regionStr); } catch (Exception ignored) { bodyRegionUuid = null; }

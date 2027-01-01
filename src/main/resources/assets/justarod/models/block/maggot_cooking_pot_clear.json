@@ -1,4 +1,5 @@
 {
+  "render_type": "minecraft:translucent",
   "parent": "minecraft:block/block",
   "textures": {
     "side": "justarod:block/maggot_cooking_pot_side",

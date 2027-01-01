@@ -18,6 +18,7 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 def clientGameTest = project.hasProperty('clientGameTest')
 def fullCookingTest = project.hasProperty('fullCookingTest')
+def gameTestDir = file(fullCookingTest ? 'run/fullCookingGameTestServer' : 'run/gameTestServer')
 
 minecraft {
     mappings channel: 'official', version: minecraft_version
@@ -39,7 +40,7 @@ minecraft {
         server { args '--nogui' }
         gameTestServer {
             property 'forge.enabledGameTestNamespaces', 'justarod'
-            if (fullCookingTest) workingDirectory project.file('run/fullCookingGameTestServer')
+            workingDirectory gameTestDir
         }
     }
 }
@@ -49,10 +50,12 @@ if (gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') } || 
     sourceSets.main.resources.srcDir 'src/gametest/resources'
 }
 
-if (fullCookingTest) {
-    tasks.matching { it.name == 'runGameTestServer' }.configureEach {
-        doFirst {
-            def config = project.file('run/fullCookingGameTestServer/config/justarod.json')
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst {
+        gameTestDir.mkdirs()
+        new File(gameTestDir, 'server.properties').createNewFile()
+        if (fullCookingTest) {
+            def config = new File(gameTestDir, 'config/justarod.json')
             if (!config.exists()) {
                 config.parentFile.mkdirs()
                 config.setText('{"maggot.cooking":true}\n', 'UTF-8')
@@ -68,7 +71,14 @@ if (clientGameTest) {
     sourceSets.main.java.srcDir 'src/clienttest/java'
     tasks.matching { it.name == 'runClient' }.configureEach {
         def marker = file('run/clientGameTest/justarod.passed')
-        doFirst { marker.delete() }
+        doFirst {
+            marker.delete()
+            def options = file('run/clientGameTest/options.txt')
+            if (!options.exists()) {
+                options.parentFile.mkdirs()
+                options.setText('onboardAccessibility:false\nsoundCategory_master:0.0\n', 'UTF-8')
+            }
+        }
         doLast {
             if (!marker.exists()) throw new GradleException('Client test did not complete. Check run/clientGameTest/logs/latest.log')
         }
@@ -105,6 +115,8 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar', Jar).configure {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
     manifest.attributes('Implementation-Title': 'JustARod Duo', 'Implementation-Version': project.version,
             'MixinConfigs': 'justarod.mixins.json')
     from('LICENSE.txt')

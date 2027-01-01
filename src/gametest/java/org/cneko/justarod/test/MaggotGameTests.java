@@ -12,6 +12,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnPlacements;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
@@ -224,6 +225,35 @@ public class MaggotGameTests {
             h.assertTrue(zombie.getHealth() < hpBefore, "Bowling roll damages undead zombie in its path");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "test_empty", timeoutTicks = 30)
+    public void incubatorKeepsOfflineOwnerAfterReload(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(4, 2, 4));
+        var breeder = h.makeMockPlayer();
+        h.assertTrue(level.getPlayerByUUID(breeder.getUUID()) == null, "Breeder is not in the level");
+        level.setBlockAndUpdate(pos, JRBlocks.MAGGOT_INCUBATOR.defaultBlockState());
+        var original = (MaggotIncubatorBlockEntity) level.getBlockEntity(pos);
+        h.assertTrue(original != null && original.insertEgg(breeder), "Stored the breeder's egg");
+        original.boostIncubation(MaggotIncubatorBlockEntity.MAX_PROGRESS - 1, null);
+        var state = original.getBlockState();
+        var saved = original.saveWithoutMetadata();
+        level.removeBlock(pos, false);
+        level.setBlockAndUpdate(pos, state);
+        var restored = (MaggotIncubatorBlockEntity) level.getBlockEntity(pos);
+        h.assertTrue(restored != null && restored != original, "Created a fresh incubator");
+        restored.load(saved);
+        h.assertTrue(restored.hasEgg() && restored.getProgress() == MaggotIncubatorBlockEntity.MAX_PROGRESS - 1,
+                "Reload retained the egg and its last tick of incubation");
+        MaggotIncubatorBlockEntity.serverTick(level, pos, state, restored);
+        var babies = level.getEntitiesOfClass(MaggotEntity.class, new net.minecraft.world.phys.AABB(pos.above()));
+        h.assertTrue(babies.size() == 1 && !restored.hasEgg(), "One egg hatches exactly once");
+        var baby = babies.get(0);
+        h.assertTrue(baby.isTame() && breeder.getUUID().equals(baby.getOwnerUUID()) && baby.getTrust() == 100,
+                "A reloaded egg hatches fully bonded to its offline breeder");
+        baby.discard();
+        h.succeed();
     }
 
     @GameTest(template = "test_empty", timeoutTicks = 80)
@@ -665,9 +695,11 @@ public class MaggotGameTests {
         h.getLevel().addFreshEntity(maggot);
 
         // 1. 连续喂腐肉产出凝胶/蛆娘丝：应直接收进小背包，地上不留杂物
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 4));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 2));
         maggot.mobInteract(player, InteractionHand.MAIN_HAND);
         maggot.mobInteract(player, InteractionHand.MAIN_HAND);
+        h.assertTrue(player.getMainHandItem().isEmpty() && maggot.getStomachContent() == MaggotEntity.STOMACH_ROT_GREEN,
+                "The last rotten food in a stack is recognized before it is consumed");
         int storedRewards = maggot.countBackpackItem(JRItems.MAGGOT_NUTRIENT_GEL)
                 + maggot.countBackpackItem(JRItems.MAGGOT_SILK);
         h.assertTrue(storedRewards >= 1, "Feeding garbage stores digestion output in maggot backpack");
@@ -1001,6 +1033,8 @@ public class MaggotGameTests {
 
     private static void checkWildPopulation(GameTestHelper h, ServerPlayer owner) {
         var level = h.getLevel();
+        h.assertTrue(SpawnPlacements.getPlacementType(JREntities.MAGGOT) == SpawnPlacements.Type.ON_GROUND,
+                "Natural spawning requires solid ground");
         h.assertTrue(JRConfig.maggotSpawnRadius() == 64 && JRConfig.maggotSpawnLimit() == 2
                 && JRConfig.maggotSpawnCooldownTicks() == 24_000, "Wild defaults: 64 blocks, two, 20 minutes");
         Vec3 origin = h.absoluteVec(new Vec3(4.5, 150, 4.5));
@@ -1159,6 +1193,30 @@ public class MaggotGameTests {
             h.assertTrue(reloaded.getCookingEscapeCooldown() == 600, "No immediate second accident");
             guest.discard();
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "test_empty", timeoutTicks = 40)
+    public void hotWaterRescueRequiresAnActivePlayer(GameTestHelper h) {
+        var player = survivalPlayer(h, 2.5, 4.5);
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(4, 3, 4));
+        level.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState());
+        var pet = guestAt(h, pos, 0.45, player);
+        if (!MaggotCookingController.tryCaptureNearbyHotCookware(level, pet)) {
+            h.assertTrue(!JRConfig.allowCookwareAccidents(), "Expected hot water accident");
+            h.succeed();
+            return;
+        }
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+        h.assertTrue(!MaggotCookingController.onUseBlock(player, level, InteractionHand.MAIN_HAND, hit).consumesAction()
+                && pet.isBeingCooked(), "Spectator cannot interact with the cauldron");
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        h.assertTrue(MaggotCookingController.onUseBlock(player, level, InteractionHand.MAIN_HAND, hit).consumesAction()
+                && !pet.isBeingCooked() && pet.getCookingPotPos() == null && pet.isAlive(), "Empty hand rescues once");
         h.succeed();
     }
 
