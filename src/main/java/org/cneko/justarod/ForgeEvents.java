@@ -1,0 +1,122 @@
+package org.cneko.justarod;
+
+import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.server.ServerStoppingEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.cneko.justarod.ascaris.AscarisInfectionController;
+import org.cneko.justarod.body.AscarisNeuralLinkController;
+import org.cneko.justarod.body.BodyChunkPreparation;
+import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.command.AscarisCommand;
+import org.cneko.justarod.command.MaggotCommand;
+import org.cneko.justarod.config.JRConfig;
+import org.cneko.justarod.maggot.MaggotCookingController;
+import org.cneko.justarod.maggot.MaggotEcologyController;
+import org.cneko.justarod.packet.JRPackets;
+import org.cneko.justarod.packet.MaggotVisualEventPayload;
+import org.cneko.justarod.scale.CuteScaleController;
+
+@Mod.EventBusSubscriber(modid = Justarod.MODID)
+public final class ForgeEvents {
+    private ForgeEvents() {}
+
+    @SubscribeEvent
+    public static void registerCommands(RegisterCommandsEvent event) {
+        AscarisCommand.register(event.getDispatcher());
+        MaggotCommand.register(event.getDispatcher());
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        var server = event.getServer();
+        BodyChunkPreparation.tick(server);
+        AscarisNeuralLinkController.tick(server);
+        BodyWorld.tick(server);
+        AscarisInfectionController.tickExpulsions(server);
+        MaggotEcologyController.onServerTick(server);
+    }
+
+    @SubscribeEvent
+    public static void stop(ServerStoppingEvent event) {
+        BodyWorld.stop(event.getServer());
+    }
+
+    @SubscribeEvent
+    public static void changeDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            BodyChunkPreparation.cancelWorldChange(player.server, player);
+            // ServerPlayer.teleportTo replaces the local player without resending active effects in 1.20.1.
+            if (BodyWorld.DIMENSION.equals(event.getFrom()) || BodyWorld.DIMENSION.equals(event.getTo())) {
+                for (var effect : player.getActiveEffects()) {
+                    player.connection.send(new ClientboundUpdateMobEffectPacket(player.getId(), effect));
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void jump(LivingEvent.LivingJumpEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            float scale = CuteScaleController.physicalScale(player);
+            if (scale != 1) player.setDeltaMovement(player.getDeltaMovement().multiply(1, Math.pow(scale, 0.30), 1));
+        }
+    }
+
+    @SubscribeEvent
+    public static void fall(LivingFallEvent event) {
+        if (event.getEntity() instanceof Player player) {
+            float s = CuteScaleController.physicalScale(player);
+            if (s == 1) return;
+            float margin = s < 1 ? (1 - s) * 1.6f : (s - 1) * 1.4f;
+            event.setDistance(Math.max(0, event.getDistance() - margin));
+            event.setDamageMultiplier(event.getDamageMultiplier() *
+                    net.minecraft.util.Mth.clamp((float) Math.pow(s, 0.85), 0.22f, 1.6f));
+        }
+    }
+
+    @SubscribeEvent
+    public static void syncSettings(OnDatapackSyncEvent event) {
+        // Rebuild creative contents before the client sees tags and recipes, including on /reload.
+        for (ServerPlayer player : event.getPlayers()) {
+            JRPackets.send(player, new MaggotVisualEventPayload(MaggotVisualEventPayload.EVENT_COOKING_SETTING,
+                    -1, JRConfig.cookwareSettings(), 0));
+        }
+    }
+
+    @SubscribeEvent
+    public static void logout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            BodyWorld.onPlayerDisconnect(player);
+            CuteScaleController.onPlayerRemoved(player.getUUID());
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void death(LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) MaggotEcologyController.vigil(player);
+    }
+
+    @SubscribeEvent
+    public static void useBlock(PlayerInteractEvent.RightClickBlock event) {
+        InteractionResult result = MaggotCookingController.onUseBlock(
+                event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+        if (result != InteractionResult.PASS) {
+            event.setCancellationResult(result);
+            event.setCanceled(true);
+        }
+    }
+}

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " P ",
+    "GMG",
+    " G "
+  ],
+  "key": {
+    "P": {
+      "item": "minecraft:pink_dye"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "M": {
+      "item": "justarod:ascaris_molt"
+    }
+  },
+  "result": {
+    "item": "justarod:ascaris_bell",
+    "count": 1
+  }
+}

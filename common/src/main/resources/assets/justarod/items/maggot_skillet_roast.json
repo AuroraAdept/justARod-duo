@@ -1,9 +1,0 @@
-{
-  "model": {
-    "type": "minecraft:special",
-    "base": "justarod:item/maggot_skillet_roast",
-    "model": {
-      "type": "justarod:maggot_dish"
-    }
-  }
-}

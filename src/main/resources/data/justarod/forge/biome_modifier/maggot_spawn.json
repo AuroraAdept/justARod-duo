@@ -1,0 +1,14 @@
+{
+  "type": "forge:add_spawns",
+  "biomes": [
+    "minecraft:swamp",
+    "minecraft:mangrove_swamp",
+    "minecraft:dark_forest"
+  ],
+  "spawners": {
+    "type": "justarod:maggot",
+    "weight": 1,
+    "minCount": 1,
+    "maxCount": 1
+  }
+}

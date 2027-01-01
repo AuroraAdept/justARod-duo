@@ -1,9 +1,0 @@
-{
-  "model": {
-    "type": "minecraft:special",
-    "base": "justarod:item/maggot_live_sashimi",
-    "model": {
-      "type": "justarod:maggot_dish"
-    }
-  }
-}

@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="GPL-3.0-or-later"
+
+[[mods]]
+modId="justarod"
+version="${mod_version}"
+displayName="JustARod Duo"
+authors="CrystalNeko, 焚琴煮鹤"
+displayURL="https://github.com/AuroraAdept/justARod-duo/tree/1.20.1-forge"
+description='''蛔虫娘与蛆娘双角色精简版，适用于 Minecraft 1.20.1 Forge。'''
+
+[[dependencies.justarod]]
+modId="forge"
+mandatory=true
+versionRange="[47.4.6,48)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.justarod]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.justarod]]
+modId="geckolib"
+mandatory=true
+versionRange="[4.8.3,5)"
+ordering="AFTER"
+side="BOTH"

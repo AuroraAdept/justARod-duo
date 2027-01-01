@@ -1,70 +1,114 @@
-plugins {
-    // 26.x 全平台使用官方名称；no-remap 保持 Fabric 依赖的 classTweaker 命名空间一致。
-    id 'dev.architectury.loom-no-remap' version '1.17.491' apply false
-    id 'architectury-plugin' version '3.5.168'
-    id 'com.gradleup.shadow' version '9.2.2' apply false
-}
-
-architectury {
-    minecraft = project.minecraft_version
-}
-
-allprojects {
-    group = rootProject.maven_group
-    version = rootProject.mod_version
-}
-
-subprojects {
-    // 所有子项目都是 Architectury/Loom 项目
-    apply plugin: 'dev.architectury.loom-no-remap'
-    apply plugin: 'architectury-plugin'
-    apply plugin: 'maven-publish'
-
-    base {
-        archivesName = "${rootProject.archives_name}-${project.name}"
-    }
-
+buildscript {
     repositories {
         mavenCentral()
-        maven {
-            name = 'GeckoLib'
-            url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
-            content {
-                includeGroup("software.bernie.geckolib")
-                includeGroup("com.geckolib")
-            }
-        }
+        maven { url = 'https://maven.minecraftforge.net/' }
     }
-
-    loom {
-        silentMojangMappingsLicense()
-    }
-
     dependencies {
-        minecraft "net.minecraft:minecraft:$rootProject.minecraft_version"
-        if (project.name != 'neoforge') {
-            // Minecraft 26.x uses official names at runtime. Do not remap dependencies to named.
-            implementation "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
+        classpath 'net.minecraftforge.gradle:ForgeGradle:6.0.54'
+        classpath 'org.spongepowered:mixingradle:0.7.38'
+    }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'org.spongepowered.mixin'
+
+version = mod_version
+group = 'org.cneko.justarod'
+base.archivesName = "JustARod-forge-${minecraft_version}"
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+def clientGameTest = project.hasProperty('clientGameTest')
+def fullCookingTest = project.hasProperty('fullCookingTest')
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    runs {
+        configureEach {
+            workingDirectory project.file("run/${name}")
+            property 'forge.logging.console.level', 'info'
+            mods {
+                justarod { source sourceSets.main }
+            }
         }
-        // NeoForge 侧使用 neoforge/build.gradle 声明的 Forgified Fabric API。
+        client {
+            if (clientGameTest) {
+                workingDirectory project.file('run/clientGameTest')
+                property 'justarod.clientGameTest', 'true'
+                args '--username', 'DuoTester', '--width', '1100', '--height', '674'
+            }
+        }
+        server { args '--nogui' }
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', 'justarod'
+            if (fullCookingTest) workingDirectory project.file('run/fullCookingGameTestServer')
+        }
     }
+}
 
-    java {
-        withSourcesJar()
-        sourceCompatibility = JavaVersion.VERSION_25
-        targetCompatibility = JavaVersion.VERSION_25
-    }
-    tasks.withType(JavaCompile).configureEach {
-        it.options.encoding = "UTF-8"
-        it.options.release = 25
-    }
+if (gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') } || project.hasProperty('withGameTests')) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
 
-    publishing {
-        publications {
-            mavenJava(MavenPublication) {
-                artifactId = base.archivesName.get()
-                from components.java
+if (fullCookingTest) {
+    tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+        doFirst {
+            def config = project.file('run/fullCookingGameTestServer/config/justarod.json')
+            if (!config.exists()) {
+                config.parentFile.mkdirs()
+                config.setText('{"maggot.cooking":true}\n', 'UTF-8')
+            }
+            if (new groovy.json.JsonSlurper().parse(config)['maggot.cooking'] != true) {
+                throw new GradleException("Enable maggot.cooking in run/fullCookingGameTestServer/config/justarod.json to run full cooking tests")
             }
         }
     }
+}
+
+if (clientGameTest) {
+    sourceSets.main.java.srcDir 'src/clienttest/java'
+    tasks.matching { it.name == 'runClient' }.configureEach {
+        def marker = file('run/clientGameTest/justarod.passed')
+        doFirst { marker.delete() }
+        doLast {
+            if (!marker.exists()) throw new GradleException('Client test did not complete. Check run/clientGameTest/logs/latest.log')
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, 'justarod.refmap.json'
+    config 'justarod.mixins.json'
+}
+
+repositories {
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    implementation fg.deobf("maven.modrinth:geckolib:${geckolib_file}")
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '4000']
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property 'mod_version', mod_version
+    filesMatching('META-INF/mods.toml') { expand mod_version: mod_version }
+}
+
+tasks.named('jar', Jar).configure {
+    manifest.attributes('Implementation-Title': 'JustARod Duo', 'Implementation-Version': project.version,
+            'MixinConfigs': 'justarod.mixins.json')
+    from('LICENSE.txt')
+    exclude 'org/cneko/justarod/test/**', 'org/cneko/justarod/maggot/SpawnHistoryFixture*',
+            'data/justarod/structures/test_*'
+    finalizedBy 'reobfJar'
 }

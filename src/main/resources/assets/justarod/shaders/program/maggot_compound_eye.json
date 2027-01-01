@@ -1,0 +1,89 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "zero"
+  },
+  "vertex": "blit",
+  "fragment": "justarod:maggot_compound_eye",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "DiffuseSampler"
+    },
+    {
+      "name": "RearLeftSampler"
+    },
+    {
+      "name": "RearRightSampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "ProjMat",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "OutSize",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "CellDensity",
+      "type": "float",
+      "count": 1,
+      "values": [
+        68
+      ]
+    },
+    {
+      "name": "RearHexDensity",
+      "type": "float",
+      "count": 1,
+      "values": [
+        34
+      ]
+    },
+    {
+      "name": "Curvature",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0.08
+      ]
+    },
+    {
+      "name": "RearActive",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    }
+  ]
+}

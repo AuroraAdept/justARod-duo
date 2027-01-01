@@ -1,0 +1,29 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.cneko.justarod.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "ItemStackMixin",
+    "PlayerMixin",
+    "ServerPlayerMixin",
+    "BodyPlayerDeathMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "client": [
+    "client.MaggotCompoundEyeCameraMixin",
+    "client.AscarisCameraMixin",
+    "client.AscarisInputMixin",
+    "client.CuteScaleBobMixin",
+    "client.ZombieErosionMixin",
+    "client.ZombieErosionRenderMixin",
+    "client.ZombieShakingMixin",
+    "client.ZombieErosionModelMixin",
+    "client.CompanionVisionMixin",
+    "client.PlayerScaleMixin"
+  ],
+  "refmap": "justarod.refmap.json"
+}

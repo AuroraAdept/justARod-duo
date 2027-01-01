@@ -1,0 +1,131 @@
+package org.cneko.justarod.test;
+
+import net.minecraft.client.CameraType;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import org.cneko.justarod.ascaris.AscarisEntity;
+import org.cneko.justarod.client.gui.JRConfigScreen;
+import org.cneko.justarod.client.maggot.MaggotClientState;
+import org.cneko.justarod.entity.JREntities;
+import org.cneko.justarod.item.JRItems;
+import org.cneko.justarod.maggot.LiveMaggotBowlItem;
+import org.cneko.justarod.maggot.MaggotAccidents;
+import org.cneko.justarod.maggot.MaggotEntity;
+import org.cneko.justarod.packet.JRPackets;
+import org.cneko.justarod.packet.MaggotVisualEventPayload;
+import org.cneko.justarod.scale.CuteScaleController;
+
+import java.util.Objects;
+
+/** Exercise real packets, off-screen eye passes and renderer state shared by multiple entities. */
+public final class DuoClientGameTests {
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private record SetUp(int host, int clean, int dark) {}
+
+    public void runTest(ClientGameTestContext ctx) {
+        SetUp ids = ctx.computeOnServer(server -> {
+            var level = server.overworld();
+            var player = server.getPlayerList().getPlayers().get(0);
+            player.setGameMode(GameType.CREATIVE);
+            level.setDayTime(4500);
+            player.getInventory().clearContent();
+            for (int x = -10; x <= 10; ++x) {
+                for (int z = -10; z <= 10; ++z) {
+                    level.setBlockAndUpdate(new BlockPos(x, 79, z),
+                            ((Math.abs(x) <= 3 && Math.abs(z) <= 5) ? Blocks.CHERRY_PLANKS : Blocks.GRASS_BLOCK).defaultBlockState());
+                }
+            }
+            // Mark the four directions so the rear and panorama captures can be distinguished.
+            for (int i = 0; i < 4; i++) {
+                int x = i == 1 ? -6 : i == 3 ? 6 : 0;
+                int z = i == 0 ? 6 : i == 2 ? -9 : -3;
+                var marker = switch (i) {
+                    case 0 -> Blocks.OAK_LOG;
+                    case 1 -> Blocks.EMERALD_BLOCK;
+                    case 2 -> Blocks.GOLD_BLOCK;
+                    default -> Blocks.DIAMOND_BLOCK;
+                };
+                for (int y = 80; y < 83; y++) level.setBlockAndUpdate(new BlockPos(x, y, z), marker.defaultBlockState());
+            }
+            player.connection.teleport(0.5, 80, -3.5, 0f, 14f);
+            var host = level.getEntitiesOfClass(AscarisEntity.class, player.getBoundingBox().inflate(18)).get(0);
+            host.moveTo(0.5, 80, 0.1, 180, 0);
+            host.setYHeadRot(180);
+            host.setYBodyRot(180);
+            host.setNoAi(true);
+            MaggotEntity clean = Objects.requireNonNull(JREntities.MAGGOT.create(level));
+            clean.moveTo(1.85, 80, -0.3, 180, 0);
+            clean.setYHeadRot(180);
+            clean.setYBodyRot(180);
+            clean.setVariant(MaggotEntity.VARIANT_ARTIFICIAL);
+            clean.setNoAi(true);
+            level.addFreshEntity(clean);
+            var dark = Objects.requireNonNull(JREntities.MAGGOT.create(level));
+            dark.moveTo(-0.85, 80, -0.3, 180, 0);
+            dark.setYHeadRot(180);
+            dark.setYBodyRot(180);
+            dark.setVariant(MaggotEntity.VARIANT_WILD);
+            dark.setNoAi(true);
+            dark.setSoot(MaggotAccidents.CHARCOAL);
+            level.addFreshEntity(dark);
+            player.setItemInHand(InteractionHand.MAIN_HAND, LiveMaggotBowlItem.captureFrom(clean));
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(JRItems.MAGGOT_ONSEN_PUDDING));
+            return new SetUp(host.getId(), clean.getId(), dark.getId());
+        });
+        ctx.waitFor(mc -> mc.player != null && mc.level != null && mc.screen == null
+                && mc.level.getEntity(ids.host) instanceof AscarisEntity
+                && mc.level.getEntity(ids.clean) instanceof MaggotEntity
+                && mc.level.getEntity(ids.dark) instanceof MaggotEntity
+                && mc.player.getMainHandItem().is(JRItems.LIVE_MAGGOT_BOWL));
+        ctx.runOnClient(mc -> {
+            mc.gui.getChat().clearMessages(false);
+            check(((MaggotEntity) mc.level.getEntity(ids.clean)).getSoot() == MaggotAccidents.CLEAN,
+                    "Clean maggot must retain its own synchronized state");
+            check(((MaggotEntity) mc.level.getEntity(ids.dark)).getSoot() == MaggotAccidents.CHARCOAL,
+                    "Soot state must reach the client on spawn");
+        });
+        ctx.waitTicks(26);
+        ctx.takeScreenshot("duo-entities-and-bowls");
+        eye(ctx, 2, MaggotClientState.EYE_MODE_REAR, "maggot-rear");
+        eye(ctx, 3, MaggotClientState.EYE_MODE_360, "maggot-panorama");
+        eye(ctx, 4, MaggotClientState.EYE_MODE_OFF, null);
+        ctx.runOnClient(mc -> mc.setScreen(new JRConfigScreen(null)));
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("duo-config");
+        ctx.runOnClient(mc -> mc.setScreen(null));
+        ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 0.4));
+        ctx.waitFor(mc -> Math.abs(CuteScaleController.physicalScale(mc.player) - 0.4f) < 0.01);
+        ctx.runOnClient(mc -> {
+            mc.player.setXRot(0);
+            mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        });
+        ctx.waitTicks(20);
+        ctx.runOnClient(mc -> {
+            double actual = mc.gameRenderer.getMainCamera().getPosition().distanceTo(mc.player.getEyePosition());
+            double expected = 4.0 * CuteScaleController.cameraDistanceScale(mc.player);
+            check(Math.abs(actual - expected) < 0.1, "Third person distance " + actual + ", expected " + expected);
+            check(Math.abs(mc.player.getEyeHeight() - 1.62 * 0.4) < 0.02, "Tiny player eye height is synchronized");
+        });
+        ctx.takeScreenshot("duo-scale");
+        ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 1));
+        ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+        ctx.waitFor(mc -> Math.abs(mc.player.getBbHeight() - 1.8) < 0.02);
+    }
+
+    private static void eye(ClientGameTestContext ctx, int command, int mode, String file) {
+        ctx.runOnServer(server -> {
+            var player = server.getPlayerList().getPlayers().get(0);
+            JRPackets.send(player, new MaggotVisualEventPayload(MaggotVisualEventPayload.EVENT_COMPOUND_EYE,
+                    player.getId(), command, 0));
+        });
+        ctx.waitFor(mc -> MaggotClientState.activeEyeMode() == mode);
+        ctx.waitTicks(14);
+        if (file != null) ctx.takeScreenshot(file);
+    }
+}
