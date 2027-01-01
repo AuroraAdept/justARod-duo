@@ -210,8 +210,8 @@ public final class MaggotClingScreen extends Screen {
         }
 
         g.centeredText(font, Component.translatable("justarod.maggot.cling_menu.footer",
-                        JRKeyBindings.SLIME_BAG_KEY.getTranslatedKeyMessage(),
-                        JRKeyBindings.PET_CANCEL_KEY.getTranslatedKeyMessage()),
+                        JRKeyBindings.CLING_KEY.getTranslatedKeyMessage(),
+                        JRKeyBindings.CANCEL_KEY.getTranslatedKeyMessage()),
                 width / 2, top + panelHeight - 13, 0xFFBFB5C4);
 
         super.extractRenderState(g, mouseX, mouseY, partialTick);

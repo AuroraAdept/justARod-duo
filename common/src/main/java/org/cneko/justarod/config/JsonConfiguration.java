@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonSyntaxException;
 import com.mojang.logging.LogUtils;
@@ -18,14 +17,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * 基于 Gson 的扁平键 JSON 配置存储。
- * 结构与 toNeko 的 JsonConfiguration 一致（键即 JSON 顶层字段，支持点号分隔的语义分组），
+ * 每个键对应一个 JSON 顶层字段，可以用点号对键名分组。
  * 所有访问均加锁，读写强制 UTF-8。
  */
 public class JsonConfiguration {

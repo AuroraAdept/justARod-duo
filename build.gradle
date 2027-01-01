@@ -3,7 +3,6 @@ plugins {
     id 'dev.architectury.loom-no-remap' version '1.17.491' apply false
     id 'architectury-plugin' version '3.5.168'
     id 'com.gradleup.shadow' version '9.2.2' apply false
-    id 'org.jetbrains.kotlin.jvm' version "${kotlin_version}" apply false
 }
 
 architectury {
@@ -20,7 +19,6 @@ subprojects {
     apply plugin: 'dev.architectury.loom-no-remap'
     apply plugin: 'architectury-plugin'
     apply plugin: 'maven-publish'
-    apply plugin: 'org.jetbrains.kotlin.jvm'
 
     base {
         archivesName = "${rootProject.archives_name}-${project.name}"
@@ -29,29 +27,12 @@ subprojects {
     repositories {
         mavenCentral()
         maven {
-            name = "Modrinth"
-            url = "https://api.modrinth.com/maven"
-        }
-        maven {
-            name = "TerraformersMC"
-            url = "https://maven.terraformersmc.com/"
-        }
-        maven {
-            name = "KosmX"
-            url = "https://maven.kosmx.dev/"
-        }
-        maven {
             name = 'GeckoLib'
             url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
             content {
                 includeGroup("software.bernie.geckolib")
                 includeGroup("com.geckolib")
             }
-        }
-        maven { url = uri("https://oss.sonatype.org/content/groups/public/") }
-        maven { url 'https://jitpack.io' }
-        flatDir {
-            dirs 'libs'
         }
     }
 
@@ -66,9 +47,6 @@ subprojects {
             implementation "net.fabricmc.fabric-api:fabric-api:$rootProject.fabric_api_version"
         }
         // NeoForge 侧使用 neoforge/build.gradle 声明的 Forgified Fabric API。
-
-        compileOnly("org.projectlombok:lombok:1.18.46")
-        annotationProcessor("org.projectlombok:lombok:1.18.46")
     }
 
     java {
@@ -79,24 +57,6 @@ subprojects {
     tasks.withType(JavaCompile).configureEach {
         it.options.encoding = "UTF-8"
         it.options.release = 25
-        // JDK 23+ 默认关闭隐式注解处理；Gradle 9 + JDK 25 的 toolchain worker 会过滤
-        // `-proc`/`-processor`，且编译在 Gradle 进程内执行时 Lombok 无法修改 javac AST。
-        // 因此显式 fork 到当前 Java 25 的真实 javac 进程，Lombok 才会生效。
-        it.options.fork = true
-        it.options.forkOptions.executable = "${System.getProperty('java.home')}/bin/javac"
-        it.options.compilerArgumentProviders.add(new org.gradle.process.CommandLineArgumentProvider() {
-            @Override
-            List<String> asArguments() {
-                return ['-proc:full', '-processor', 'lombok.launch.AnnotationProcessorHider$AnnotationProcessor']
-            }
-        })
-    }
-
-    kotlin {
-        jvmToolchain(25)
-        compilerOptions {
-            jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_24
-        }
     }
 
     publishing {

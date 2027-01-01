@@ -13,6 +13,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityReference;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -37,9 +38,9 @@ import java.util.function.Consumer;
  * 蛆娘群收纳罐（批量活体管理工具，单罐最多收纳 32 只完整活体蛆娘）：
  * <ul>
  *   <li><b>右键单只活体蛆娘</b> → 精准收纳这一只进罐；</li>
- *   <li><b>对着空气右键 / 空罐右键方块或反应堆</b> → 一键群吸 6 格内所有活体蛆娘（方便整缸搬家或清场）；</li>
- *   <li><b>有货右键地面或反应堆核心</b> → 一次性倾倒罐内全部蛆娘（对着反应堆直接倒进玻璃舱并自动开启发电防传送！）；</li>
- *   <li><b>潜行 + 有货右键地面或反应堆核心</b> → 精准放出 1 只，方便微调反应堆人数。</li>
+ *   <li><b>对着空气右键 / 空罐右键方块</b> → 一键群吸 6 格内所有活体蛆娘（方便整缸搬家或清场）；</li>
+ *   <li><b>有货右键地面</b> → 一次性倾倒罐内全部蛆娘；</li>
+ *   <li><b>潜行 + 有货右键地面</b> → 精准放出 1 只。</li>
  * </ul>
  */
 public class MaggotSwarmJarItem extends Item {
@@ -85,6 +86,7 @@ public class MaggotSwarmJarItem extends Item {
         }
     }
 
+    /** 碗和收纳罐使用相同的单只存档，旧存档缺少的字段按原有默认值处理。 */
     public static CompoundTag serializeMaggot(MaggotEntity m) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Variant", m.getVariant());
@@ -94,6 +96,9 @@ public class MaggotSwarmJarItem extends Item {
         tag.putInt("Hunger", m.getHunger());
         tag.putInt("Trust", m.getTrust());
         tag.putFloat("VisualScale", m.getVisualScale());
+        tag.putFloat("Health", m.getHealth());
+        tag.putInt("Soot", m.getSoot());
+        tag.putInt("CookCooldown", m.getCookingEscapeCooldown());
         tag.putBoolean("Tamed", m.isTame());
         if (m.getOwnerReference() != null) {
             tag.putString("OwnerUuid", m.getOwnerReference().getUUID().toString());
@@ -124,27 +129,24 @@ public class MaggotSwarmJarItem extends Item {
         maggot.setHunger(tag.getIntOr("Hunger", 75));
         maggot.setTrust(tag.getIntOr("Trust", 40));
         maggot.setVisualScale(tag.getFloatOr("VisualScale", 1.0f));
+        maggot.setSoot(tag.getIntOr("Soot", MaggotAccidents.CLEAN));
+        maggot.setCookingEscapeCooldown(tag.getIntOr("CookCooldown", 0));
         if (tag.getBooleanOr("Tamed", false)) {
-            String ownerStr = tag.getStringOr("OwnerUuid", "");
-            Player owner = null;
-            if (!ownerStr.isEmpty()) {
-                try {
-                    owner = level.getPlayerByUUID(UUID.fromString(ownerStr));
-                } catch (IllegalArgumentException ignored) {
-                }
-            }
-            if (owner == null) owner = fallbackOwner;
-            if (owner != null) {
-                maggot.tame(owner);
+            // A valid owner must not change when a different player releases the pet while the owner is offline.
+            try {
+                maggot.setOwnerReference(EntityReference.of(UUID.fromString(tag.getStringOr("OwnerUuid", ""))));
+                maggot.setTame(true, true);
+            } catch (IllegalArgumentException ignored) {
+                if (fallbackOwner != null) maggot.tame(fallbackOwner);
             }
         }
         String petName = tag.getStringOr("PetName", "");
         if (!petName.isEmpty()) {
             maggot.setCustomName(Component.literal(petName));
         }
+        maggot.setHealth(Math.clamp(tag.getFloatOr("Health", maggot.getMaxHealth()), 0.01f, maggot.getMaxHealth()));
         maggot.setPos(x, y, z);
-        level.addFreshEntity(maggot);
-        return maggot;
+        return level.addFreshEntity(maggot) ? maggot : null;
     }
 
     // ===== 批量收纳与批量释放核心方法 =====
@@ -215,7 +217,7 @@ public class MaggotSwarmJarItem extends Item {
 
     /** 释放罐内蛆娘（releaseAll=true 一次性全倒出，false 精准放出 1 只）。 */
     public static int releaseFromJar(ServerLevel level, ItemStack jar, double x, double y, double z,
-                                     @Nullable Player player, boolean releaseAll, boolean intoReactor) {
+                                     @Nullable Player player, boolean releaseAll) {
         ListTag list = readMaggotList(jar);
         if (list.isEmpty()) return 0;
 
@@ -224,21 +226,17 @@ public class MaggotSwarmJarItem extends Item {
         for (int i = 0; i < toRelease && !list.isEmpty(); i++) {
             int lastIdx = list.size() - 1;
             CompoundTag tag = list.getCompound(lastIdx).orElse(null);
-            list.remove(lastIdx);
-            if (tag == null) continue;
+            if (tag == null) break;
 
             double angle = (Math.PI * 2.0 * i) / Math.max(1, toRelease);
-            double spread = toRelease == 1 ? 0.0 : (intoReactor ? 0.28 : 0.45);
+            double spread = toRelease == 1 ? 0.0 : 0.45;
             double sx = x + Math.cos(angle) * spread;
             double sz = z + Math.sin(angle) * spread;
             MaggotEntity m = spawnFromTag(level, tag, sx, y, sz, player);
-            if (m != null) {
-                if (intoReactor) {
-                    m.markReactorDuty(60);
-                }
-                m.playTransientPose(MaggotPoseState.HAPPY, 30);
-                released++;
-            }
+            if (m == null) break;
+            list.remove(lastIdx);
+            m.playTransientPose(MaggotPoseState.HAPPY, 30);
+            released++;
         }
 
         writeMaggotList(jar, list);
@@ -246,9 +244,8 @@ public class MaggotSwarmJarItem extends Item {
             level.playSound(null, x, y, z, JRSounds.MAGGOT_SWARM_WRIGGLE, SoundSource.BLOCKS, 0.85f, 1.05f);
             level.sendParticles(PINK_SWIRL, x, y + 0.35, z, Math.min(24, 6 + released * 2), 0.4, 0.25, 0.4, 0.04);
             if (player instanceof ServerPlayer sp) {
-                String dest = intoReactor ? "倾倒进了温差反应舱（已锁定防传送）" : "放了出来";
                 sp.sendOverlayMessage(Component.literal(
-                        "§d✦ 扑通！已将 §a" + released + " §d只蛆娘" + dest + "（罐内剩余 §e" + list.size() + "/" + MAX_CAPACITY + "§d）~"));
+                        "§d✦ 扑通！已将 §a" + released + " §d只蛆娘放了出来（罐内剩余 §e" + list.size() + "/" + MAX_CAPACITY + "§d）~"));
             }
         }
         return released;
@@ -276,42 +273,18 @@ public class MaggotSwarmJarItem extends Item {
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (!(level instanceof ServerLevel sl)) return InteractionResult.SUCCESS;
 
-        // 1. 若罐子为空 -> 一键群吸点击点周围 6 格内的所有活体蛆娘（对反应堆核心或端口用可直接整缸打包搬家！）
         if (getCount(stack) == 0) {
             Vec3 center = Vec3.atCenterOf(clicked);
-            MaggotThermoReactorBlockEntity targetReactor = null;
-            if (sl.getBlockEntity(clicked) instanceof MaggotThermoReactorBlockEntity r) {
-                targetReactor = r;
-            } else if (sl.getBlockEntity(clicked) instanceof MaggotReactorPortBlockEntity port) {
-                targetReactor = port.resolveMaster();
-            }
-            if (targetReactor != null) {
-                targetReactor.revalidateStructure(sl);
-                double[] target = targetReactor.getSpawnTargetCoords();
-                center = new Vec3(target[0], target[1], target[2]);
-            }
             scoopNearby(sl, stack, center, player);
             return InteractionResult.SUCCESS;
         }
 
         // 2. 罐子有货 -> 默认倾倒全部，潜行精准放 1 只
         boolean releaseAll = !player.isShiftKeyDown();
-        MaggotThermoReactorBlockEntity targetReactor = null;
-        if (sl.getBlockEntity(clicked) instanceof MaggotThermoReactorBlockEntity r) {
-            targetReactor = r;
-        } else if (sl.getBlockEntity(clicked) instanceof MaggotReactorPortBlockEntity port) {
-            targetReactor = port.resolveMaster();
-        }
-        if (targetReactor != null) {
-            targetReactor.revalidateStructure(sl);
-            double[] target = targetReactor.getSpawnTargetCoords();
-            releaseFromJar(sl, stack, target[0], target[1], target[2], player, releaseAll, targetReactor.isMultiblockFormed());
-            return InteractionResult.SUCCESS;
-        }
 
         BlockPos placePos = clicked.relative(ctx.getClickedFace());
         releaseFromJar(sl, stack, placePos.getX() + 0.5, placePos.getY() + 0.1, placePos.getZ() + 0.5,
-                player, releaseAll, false);
+                player, releaseAll);
         return InteractionResult.SUCCESS;
     }
 

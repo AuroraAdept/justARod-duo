@@ -59,12 +59,11 @@ import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.api.VisualSized;
 import org.cneko.justarod.config.JRConfig;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisActionPayload;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
-import org.cneko.toneko.common.mod.entities.NekoEntity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumSet;
@@ -223,8 +222,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     private int physiologyWhisperCooldown = 0;
     private int coldShiverCooldown = 0;
     private ItemStack carriedFetchItem = ItemStack.EMPTY;
-    @Nullable
-    private UUID bodyHostUuid = null;
     @Nullable
     private UUID bodyRegionUuid = null;
 
@@ -645,23 +642,10 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     /**
      * 计算坐姿玩家渲染后的臀部相对实体脚底 (entity.getY()) 的真实高度偏移：
      * - 兼容原版 PlayerModel (1.501 - 14/16) * 0.9375 ≈ 0.587 * scale；
-     * - 同时精确兼容前置模组 toNeko 的 toneko$loliScale 二次缩放，彻底避免被原生 attach.y 拉低到腿上！
      */
     private static float getPassengerRenderScale(Entity passenger) {
         if (!(passenger instanceof LivingEntity living)) return 1.0f;
-        float s = living.getScale();
-        if (passenger instanceof org.cneko.toneko.common.mod.entities.INeko neko && neko.isNeko()) {
-            try {
-                if (org.cneko.toneko.common.util.ConfigUtil.isLoliHeadEnabled()) {
-                    double ageScale = neko.getNekoAgeScale();
-                    if (ageScale > 0.05 && ageScale < 1.0) {
-                        s *= (float) ageScale;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        return s;
+        return living.getScale();
     }
 
     private static double computeRenderedSittingButtOffset(Entity passenger) {
@@ -1050,11 +1034,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
             tickAmbientBehaviors(serverLevel);
         }
 
-        // 9. 体内维度宿主绑定同步
-        if (bodyHostUuid != null && tickCount % 40 == 0) {
-            BodyAscarisBridge.tickResident(serverLevel, this, bodyHostUuid);
-        }
-
         // 10. 活体蜕皮慢速成长、饮食风味光环、体内生理状态外显与寒冷发抖反应
         if (tickCount % 40 == 0 && getPoseState() != AscarisPoseState.COLLAPSE) {
             tickBiologyAndPhysiologyExternalization(serverLevel);
@@ -1173,8 +1152,8 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
 
         // 若已进化出高哌嗪耐药性 (>= 70%)，且对方仅拿着宝塔糖（未持阿苯达唑）：不再害怕缩团！
-        boolean holdsAlbendazole = holder.getMainHandItem().is(JRItems.Companion.getALBENDAZOLE())
-                || holder.getOffhandItem().is(JRItems.Companion.getALBENDAZOLE());
+        boolean holdsAlbendazole = holder.getMainHandItem().is(JRItems.ALBENDAZOLE)
+                || holder.getOffhandItem().is(JRItems.ALBENDAZOLE);
         if (!holdsAlbendazole && piperazineResistance >= 70) {
             dewormerStareTicks = 0;
             if (JRConfig.isAscarisYandereEnabled() && isTame() && isOwnedBy(holder)) {
@@ -1301,7 +1280,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     }
 
     public static boolean isDewormer(ItemStack stack) {
-        return stack.is(JRItems.Companion.getPAGODA_CANDY()) || stack.is(JRItems.Companion.getALBENDAZOLE());
+        return stack.is(JRItems.PAGODA_CANDY) || stack.is(JRItems.ALBENDAZOLE);
     }
 
     public static boolean isSweetTreat(ItemStack stack) {
@@ -1391,7 +1370,9 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
 
         // 闲站时偶发左右张望 / 地毯趴着晃脚 / 病娇高执念偶尔歪头死盯主人
-        if (cur == AscarisPoseState.NORMAL && !isCrawling() && getDeltaMovement().horizontalDistanceSqr() < 0.0005) {
+        if (cur == AscarisPoseState.NORMAL && onGround() && !isCrawling()
+                && !isInWater() && !onClimbable() && !isPassenger()
+                && getDeltaMovement().horizontalDistanceSqr() < 0.0005) {
             BlockState under = level.getBlockState(blockPosition());
             if (JRConfig.isAscarisYandereEnabled() && getObsession() >= 65 && owner != null && distanceToSqr(owner) < 36.0 && random.nextInt(14) == 0) {
                 this.getLookControl().setLookAt(owner, 30f, 30f);
@@ -1618,9 +1599,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         if (mode == WRAP_AFFECTIONATE) {
             if (wrapTicks % 30 == 0) {
                 if (target.getHealth() < target.getMaxHealth()) target.heal(0.5f);
-                if (target instanceof Pregnant p && p.getUterineCold() > 0) {
-                    p.setUterineCold(Math.max(0, p.getUterineCold() - 400));
-                }
                 level.sendParticles(ParticleTypes.HEART, target.getX(), target.getY() + 1.4, target.getZ(), 2, 0.3, 0.2, 0.3, 0.01);
             }
             if (target instanceof ServerPlayer sp && wrapTicks % 5 == 0) syncWrapToPlayer(sp);
@@ -1635,7 +1613,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
                     ServerPlayNetworking.send(sp, new AscarisVisualEventPayload(
                             AscarisVisualEventPayload.EVENT_HUNGER_NIBBLE, this.getId(), 1, 1));
                 }
-                if (!this.isTame() && target instanceof Pregnant p && p.getAscaris() <= 0 && random.nextFloat() < 0.22f) {
+                if (!this.isTame() && target instanceof AscarisHost p && p.getAscaris() <= 0 && random.nextFloat() < 0.22f) {
                     AscarisInfectionController.infectPlayer(sp, 1, "§d被粉白蛔虫娘近距离缠绕后，腹中似乎留下了异样的温热……");
                 }
                 if (getHunger() >= 70) {
@@ -1654,9 +1632,9 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
             // 持续 12 秒后临松开前：偷偷种下 Ⅰ 期虫卵彩蛋！
             if (!yanderePlantedEgg && yandereWrapTotalTicks >= 240 && target instanceof ServerPlayer sp) {
                 yanderePlantedEgg = true;
-                if (((Pregnant) (Object) sp).getAscaris() <= 0) {
-                    AscarisInfectionController.infectPlayer(sp, 1,
-                            "§c§o「这样就算暂时松开，我也还在你肚子里哦♡ 永远不会分开的……」");
+                if (((AscarisHost) (Object) sp).getAscaris() <= 0
+                        && AscarisInfectionController.infectPlayer(sp, 1,
+                            "§c§o「这样就算暂时松开，我也还在你肚子里哦♡ 永远不会分开的……」")) {
                     level.playSound(null, blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.NEUTRAL, 0.7f, 0.78f);
                     playVoice(JRSounds.ASCARIS_VOICE_YANDERE_CLING, 0.85f, 45, true);
                 }
@@ -1748,9 +1726,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
                     serverLevel.playSound(null, blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.NEUTRAL, 0.65f, 1.2f);
                     serverLevel.sendParticles(ParticleTypes.HEART, getX(), getY() + 1.0, getZ(), 12, 0.45, 0.4, 0.45, 0.04);
                     player.sendSystemMessage(Component.literal("§d§l粉白蛔虫娘开心地摇摆起来，和你缔结了契约！§r§7（空手右键摸头，潜行空手切换姿态/贴贴缠绕）"));
-                    if (bodyHostUuid != null) {
-                        BodyAscarisBridge.onResidentTamedInBody(serverLevel, this, player, bodyHostUuid);
-                    }
                     return InteractionResult.SUCCESS;
                 }
             }
@@ -1782,7 +1757,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
 
         // 2. 摇响蛔虫小金铃：Shift+右键钻回体内共生寄宿；休眠时右键轻摇唤醒；普通右键触发/取消尾巴缠绕！
-        if (stack.is(JRItems.Companion.getASCARIS_BELL()) && isTame() && isOwnedBy(player)) {
+        if (stack.is(JRItems.ASCARIS_BELL) && isTame() && isOwnedBy(player)) {
             if (player.isShiftKeyDown() && player instanceof ServerPlayer sp) {
                 AscarisHostController.enterHostBody(this, sp, "manual");
                 return InteractionResult.SUCCESS;
@@ -1803,11 +1778,11 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
         // 3. 对蛔虫娘使用驱虫药（含硬核哌嗪耐药性演化：反复喂宝塔糖会从软倒→抗拒→完全免疫甚至病娇反扑；阿苯达唑仍具强效！）
         if (isDewormer(stack)) {
+            boolean harsh = stack.is(JRItems.ALBENDAZOLE);
             if (!player.isCreative()) stack.shrink(1);
-            boolean harsh = stack.is(JRItems.Companion.getALBENDAZOLE());
 
             // 宝塔糖（枸橼酸哌嗪）耐药性阶梯判定（非体内原住民驱虫场景时生效）
-            if (!harsh && bodyHostUuid == null) {
+            if (!harsh) {
                 if (piperazineResistance >= 70) {
                     setObsession(getObsession() + 15);
                     serverLevel.playSound(null, blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.NEUTRAL, 0.7f, 0.75f);
@@ -1855,15 +1830,11 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
                 albendazoleToxicityTicks = 160;
                 this.setHealth(Math.min(this.getHealth(), 4.0f));
             }
-            if (bodyHostUuid != null) {
-                BodyAscarisBridge.onResidentDewormedInBody(serverLevel, this, player, bodyHostUuid, harsh);
-            } else {
-                int expelledVisitors = org.cneko.justarod.body.BodyWorld.expelVisitorsFromAscaris(this, player, harsh);
-                if (expelledVisitors == 0) {
-                    player.sendSystemMessage(Component.literal(harsh
-                            ? "§c阿苯达唑强力生效，她踉跄侧倒并陷入危重药毒状态……"
-                            : "§c她被宝塔糖熏得踉跄侧倒，软绵绵地发起了抖……§7（哌嗪耐药性 " + piperazineResistance + "%）"));
-                }
+            int expelledVisitors = org.cneko.justarod.body.BodyWorld.expelVisitorsFromAscaris(this, player, harsh);
+            if (expelledVisitors == 0) {
+                player.sendSystemMessage(Component.literal(harsh
+                        ? "§c阿苯达唑强力生效，她踉跄侧倒并陷入危重药毒状态……"
+                        : "§c她被宝塔糖熏得踉跄侧倒，软绵绵地发起了抖……§7（哌嗪耐药性 " + piperazineResistance + "%）"));
             }
             return InteractionResult.SUCCESS;
         }
@@ -2050,7 +2021,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     /** 跨距离/跨维度紧急钻回主人体内避险（若体内世界正有访客或开启神经视窗，则不钻回，改为原地安全休眠） */
     private boolean tryCrossDistanceRetreatToOwner(ServerLevel level, String reason) {
-        if (!isTame() || autoEnterCooldown > 0 || bodyHostUuid != null || hasChestPassenger()) {
+        if (!isTame() || autoEnterCooldown > 0 || hasChestPassenger()) {
             return false;
         }
         if (org.cneko.justarod.body.BodyWorld.hasVisitorsOfAscaris(this)
@@ -2204,9 +2175,9 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
             this.spawnAtLocation(level, carriedFetchItem.copy());
             carriedFetchItem = ItemStack.EMPTY;
         }
-        this.spawnAtLocation(level, new ItemStack(JRItems.Companion.getASCARIS_MOLT(), 1 + random.nextInt(2)));
+        this.spawnAtLocation(level, new ItemStack(JRItems.ASCARIS_MOLT, 1 + random.nextInt(2)));
         if (random.nextFloat() < 0.45f) {
-            this.spawnAtLocation(level, new ItemStack(JRItems.Companion.getASCARIS_BELL(), 1));
+            this.spawnAtLocation(level, new ItemStack(JRItems.ASCARIS_BELL, 1));
         }
     }
 
@@ -2216,9 +2187,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
             if (getPoseState().isWrapping()) {
                 releaseTailWrap(false);
             }
-            if (bodyHostUuid == null) {
-                org.cneko.justarod.body.BodyWorld.onAscarisDeath(this);
-            }
+            org.cneko.justarod.body.BodyWorld.onAscarisDeath(this);
         }
         super.die(source);
     }
@@ -2331,7 +2300,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     /** 自主钻回主人体内：残血避难 或 病娇高执念主动贴身钻入（若体内已有原住民，近距离会自动触发领地驱逐！） */
     private boolean tickAutoReentry(ServerLevel level) {
-        if (!isTame() || isDormantDowned() || autoEnterCooldown > 0 || bodyHostUuid != null
+        if (!isTame() || isDormantDowned() || autoEnterCooldown > 0
                 || hasChestPassenger() || getPoseState().isWrapping()) {
             return false;
         }
@@ -2581,7 +2550,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
 
         // 在身旁产出 1 份新鲜「粉白虫蜕」
-        var drop = this.spawnAtLocation(level, new ItemStack(JRItems.Companion.getASCARIS_MOLT(), 1), 0.35f);
+        var drop = this.spawnAtLocation(level, new ItemStack(JRItems.ASCARIS_MOLT, 1), 0.35f);
         if (drop != null) {
             drop.setDeltaMovement((random.nextDouble() - 0.5) * 0.14, 0.22, (random.nextDouble() - 0.5) * 0.14);
         }
@@ -2704,7 +2673,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         if (level().isClientSide() || !isAlive() || !(level() instanceof ServerLevel sl)) return;
         switch (reflexTag) {
             case "pharynx_swallow" -> {
-                sl.playSound(null, blockPosition(), JRSounds.SLIME_SWALLOW, SoundSource.NEUTRAL, 0.55f, 1.15f);
+                sl.playSound(null, blockPosition(), JRSounds.ASCARIS_SWALLOW, SoundSource.NEUTRAL, 0.55f, 1.15f);
                 sl.sendParticles(PINK_DUST, getX(), getY() + 1.0, getZ(), 6, 0.25, 0.2, 0.25, 0.02);
                 addBustImpulse(-0.22f);
             }
@@ -2762,10 +2731,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
     }
 
-    @Nullable
-    public UUID getBodyHostUuid() { return bodyHostUuid; }
-    public void setBodyHostUuid(@Nullable UUID uuid) { this.bodyHostUuid = uuid; }
-
     public UUID getBodyRegionOwnerUuid() {
         return bodyRegionUuid != null ? bodyRegionUuid : this.getUUID();
     }
@@ -2795,9 +2760,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         out.putInt("FlavorBuffTicks", flavorBuffTicks);
         out.putBoolean("DormantDowned", isDormantDowned());
         out.putInt("DormantRecoveryTicks", dormantRecoveryTicks);
-        if (bodyHostUuid != null) {
-            out.putString("BodyHostUuid", bodyHostUuid.toString());
-        }
         if (bodyRegionUuid != null) {
             out.putString("BodyRegionUuid", bodyRegionUuid.toString());
         }
@@ -2823,10 +2785,6 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         flavorBuffTicks = Math.max(0, in.getIntOr("FlavorBuffTicks", 0));
         setDormantDowned(in.getBooleanOr("DormantDowned", false));
         dormantRecoveryTicks = Math.max(0, in.getIntOr("DormantRecoveryTicks", 0));
-        String hostStr = in.getStringOr("BodyHostUuid", "");
-        if (!hostStr.isEmpty()) {
-            try { bodyHostUuid = UUID.fromString(hostStr); } catch (Exception ignored) { bodyHostUuid = null; }
-        }
         String regionStr = in.getStringOr("BodyRegionUuid", "");
         if (!regionStr.isEmpty()) {
             try { bodyRegionUuid = UUID.fromString(regionStr); } catch (Exception ignored) { bodyRegionUuid = null; }
@@ -2930,7 +2888,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         private LivingEntity findRivalNear(Player owner) {
             List<LivingEntity> candidates = ascaris.level().getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(4.5), e ->
                     e != ascaris && e != owner && e.isAlive() && !e.isSpectator()
-                            && (e instanceof NekoEntity || e instanceof AscarisEntity || e instanceof Player));
+                            && (e instanceof AscarisEntity || e instanceof Player));
             return candidates.isEmpty() ? null : candidates.get(0);
         }
     }

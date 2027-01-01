@@ -1,9 +1,0 @@
-{
-  "model": {
-    "type": "minecraft:special",
-    "base": "justarod:item/detached_right_arm",
-    "model": {
-      "type": "justarod:detached_part"
-    }
-  }
-}

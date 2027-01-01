@@ -22,19 +22,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.cneko.justarod.ascaris.AscarisEntity;
-import org.cneko.justarod.ascaris.AscarisInfectionController;
 import org.cneko.justarod.ascaris.AscarisPoseState;
 import org.cneko.justarod.block.JRBlocks;
 import org.cneko.justarod.block.ascaris.AscarisChymeBlock;
 import org.cneko.justarod.block.ascaris.AscarisNerveCordBlock;
-import org.cneko.justarod.entity.Pregnant;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -43,7 +40,6 @@ import java.util.UUID;
  *   <li>粉白蛔虫娘体内：静水骨骼液压、厌氧糖原代谢、活体消化流水线（咽部负压抽吸 → 滚动蠕动波 → 移动食糜团 → 肠绒毛吸收 → 直肠排空）、
  *       H 形排泄管渗透稳态、神经索级联脉冲反射弧、卵巢→输卵管→双管子宫→阴道宫缩产卵周期、宝塔糖(哌嗪) vs 阿苯达唑双药药理发作、
  *       以及体壁破口渗漏与体腔小细胞自主凝血修补；</li>
- *   <li>玩家宿主体内：实时映射 {@link Pregnant} 生理状态（心跳/宫寒体温、月经周期/宫缩、孕期胎动、排泄/膀胱压力与寄生虫联动）。</li>
  * </ul>
  */
 public final class AscarisPhysiologyEngine {
@@ -431,7 +427,7 @@ public final class AscarisPhysiologyEngine {
             st.rectalLoad = 12.0f;
             st.metabolicWaste = Math.max(0f, st.metabolicWaste - 8.0f);
             BlockPos rectumPos = new BlockPos(cx + 38, AscarisAnatomyBuilder.GUT_FLOOR_Y + 2, cz);
-            bodyLevel.playSound(null, rectumPos, JRSounds.SLIME_SWALLOW, SoundSource.AMBIENT, 0.75f, 0.85f);
+            bodyLevel.playSound(null, rectumPos, JRSounds.ASCARIS_SWALLOW, SoundSource.AMBIENT, 0.75f, 0.85f);
             bodyLevel.sendParticles(PEACH_BOLUS, cx + 38.5, AscarisAnatomyBuilder.GUT_FLOOR_Y + 1.8, cz + 0.5,
                     18, 2.5, 0.6, 1.0, 0.04);
             st.launchImpulse(38.0, -1, AscarisPhysiologyState.NerveImpulse.KIND_REFLEX, "rectum_twitch");
@@ -582,7 +578,7 @@ public final class AscarisPhysiologyEngine {
                 consumeAnteriorEggSac(bodyLevel, slot);
                 ItemEntity capsule = new ItemEntity(bodyLevel,
                         cx - 16.5, AscarisAnatomyBuilder.FLOOR_Y + 1.3, cz + 0.5,
-                        new ItemStack(JRItems.Companion.getASCARIS_EGG_CAPSULE(), 1));
+                        new ItemStack(JRItems.ASCARIS_EGG_CAPSULE, 1));
                 capsule.setDeltaMovement(-0.08, 0.14, 0.0);
                 bodyLevel.addFreshEntity(capsule);
                 bodyLevel.playSound(null, new BlockPos(cx - 16, AscarisAnatomyBuilder.FLOOR_Y + 2, cz),
@@ -797,7 +793,7 @@ public final class AscarisPhysiologyEngine {
         int cx = BodyRegionData.centerX(slot);
         int cz = BodyRegionData.centerZ(slot);
         bodyLevel.playSound(null, new BlockPos(cx - 35, AscarisAnatomyBuilder.GUT_FLOOR_Y + 2, cz),
-                JRSounds.SLIME_SWALLOW, SoundSource.AMBIENT, 0.8f, 1.1f);
+                JRSounds.ASCARIS_SWALLOW, SoundSource.AMBIENT, 0.8f, 1.1f);
         data.markPhysiologyDirty();
     }
 
@@ -987,7 +983,7 @@ public final class AscarisPhysiologyEngine {
         st.pharynxSuctionTicks = Math.max(st.pharynxSuctionTicks, 24);
         st.launchImpulse(pos.getX() - BodyRegionData.centerX(slot), -1,
                 AscarisPhysiologyState.NerveImpulse.KIND_REFLEX, "pharynx_gag");
-        bodyLevel.playSound(null, pos, JRSounds.SLIME_SWALLOW, SoundSource.BLOCKS, 0.65f, 1.25f);
+        bodyLevel.playSound(null, pos, JRSounds.ASCARIS_SWALLOW, SoundSource.BLOCKS, 0.65f, 1.25f);
         bodyLevel.sendParticles(PINK_DUST, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
                 10, 0.35, 0.35, 0.35, 0.02);
         AscarisBodyInteractions.silenceZoneHudPublic(visitor, 60);
@@ -1132,81 +1128,6 @@ public final class AscarisPhysiologyEngine {
             }
         }
         return Mth.clamp(0.15f + 0.85f * (intact / (float) Math.max(1, total)), 0.15f, 1.0f);
-    }
-
-    /** 玩家宿主体内的实时生理映射（直接读取宿主 {@link Pregnant} 生理状态，让玩家体内也“活”起来） */
-    public static void tickPlayerHostPhysiology(ServerPlayer visitor, ServerPlayer host, BodyRegionData.Visit visit) {
-        ServerLevel bodyLevel = (ServerLevel) visitor.level();
-        Pregnant p = (Pregnant) (Object) host;
-        int ticks = visitor.tickCount;
-        boolean inReproductive = PlayerBodyReproductive.isInReproductiveRegion(visit.slot(), visitor.getX(), visitor.getZ());
-        boolean inRespiratory = PlayerBodyLungs.isInRespiratoryRegion(visit.slot(), visitor.getX(), visitor.getZ());
-        boolean inBladder = PlayerBodyBladder.isInBladderRegion(visit.slot(), visitor.getX(), visitor.getZ());
-
-        // 1. 每秒更新宿主实时生理监护 ActionBar（生殖道、呼吸系统与膀胱各自使用专属分区监护条）
-        if (ticks % 20 == 0) {
-            if (inReproductive) {
-                visitor.sendOverlayMessage(PlayerBodyUterusTick.buildActionBar(visitor, host, visit.slot()));
-            } else if (inRespiratory) {
-                visitor.sendOverlayMessage(PlayerBodyLungsTick.buildActionBar(visitor, host, visit.slot()));
-            } else if (inBladder) {
-                visitor.sendOverlayMessage(PlayerBodyBladderTick.buildActionBar(visitor, host, visit.slot()));
-            } else {
-                StringBuilder sb = new StringBuilder("§d[").append(host.getName().getString()).append(" 体内生理] ");
-                if (p.isPregnant()) {
-                    int daysLeft = Math.max(0, p.getPregnant() / (20 * 60 * 20));
-                    sb.append("§e孕期(余").append(daysLeft).append("天/").append(Math.max(1, p.getBabyCount())).append("胎) §7| ");
-                } else if (p.hasUterus()) {
-                    sb.append("§d").append(p.getCurrentCycle().text).append(" §7| ");
-                }
-                if (p.isUterineCold()) {
-                    sb.append("§b宫寒偏冷 §7| ");
-                }
-                int excPct = Mth.clamp(p.getExcretion() / 240, 0, 100);
-                int uriPct = Mth.clamp(p.getUrination() / 240, 0, 100);
-                sb.append("§6肠压 ").append(excPct).append("% §7| §b膀胱 ").append(uriPct).append("%");
-                int ascStage = AscarisInfectionController.stageOf(p.getAscaris());
-                if (ascStage > 0) {
-                    sb.append(" §7| §c蛔虫").append(ascStage).append("期");
-                }
-                visitor.sendOverlayMessage(Component.literal(sb.toString()));
-            }
-        }
-
-        // 2. 宿主生理体征的环境物理反应（生殖道、呼吸系统与膀胱各自播放专属声景，不再叠加监守者心跳）
-        if (!inReproductive && !inRespiratory && !inBladder && ticks % 70 == 0) {
-            bodyLevel.playSound(null, visitor.blockPosition(), SoundEvents.WARDEN_HEARTBEAT, SoundSource.AMBIENT,
-                    p.getFatigue() > 12000 ? 0.5f : 0.3f, p.isPregnant() ? 1.08f : 0.96f);
-        }
-        if (!inRespiratory && !inBladder && ticks % 30 == 0) {
-            if (p.isUterineCold()) {
-                bodyLevel.sendParticles(ParticleTypes.SNOWFLAKE,
-                        visitor.getX() + (visitor.getRandom().nextDouble() - 0.5) * 5.0,
-                        visitor.getY() + 1.0,
-                        visitor.getZ() + (visitor.getRandom().nextDouble() - 0.5) * 5.0,
-                        4, 0.4, 0.3, 0.4, 0.01);
-            }
-            if (p.hasUterus() && p.getCurrentCycle() == Pregnant.MenstruationCycle.MENSTRUATION) {
-                bodyLevel.sendParticles(PAIN_CRIMSON,
-                        visitor.getX() + (visitor.getRandom().nextDouble() - 0.5) * 5.0,
-                        visitor.getY() + 0.8,
-                        visitor.getZ() + (visitor.getRandom().nextDouble() - 0.5) * 5.0,
-                        5, 0.5, 0.3, 0.5, 0.02);
-            }
-        }
-        // 孕期柔和胎动微推 / 经期与高排泄压蠕动推力（胸腔呼吸区与膀胱区不叠加腹腔肠压推力）
-        if (!inRespiratory && !inBladder && ticks % 120 == 0 && !visitor.isShiftKeyDown()) {
-            if (p.isPregnant()) {
-                visitor.push(0.0, 0.14, 0.0);
-                visitor.hurtMarked = true;
-                bodyLevel.sendParticles(ParticleTypes.HEART, visitor.getX(), visitor.getY() + 1.2, visitor.getZ(),
-                        4, 0.4, 0.3, 0.4, 0.01);
-            } else if (p.getExcretion() > 20 * 60 * 6) {
-                visitor.push(0.24, 0.0, 0.0);
-                visitor.hurtMarked = true;
-                bodyLevel.playSound(null, visitor.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.AMBIENT, 0.45f, 0.95f);
-            }
-        }
     }
 
     private static int classifyOrgan(BlockState state) {

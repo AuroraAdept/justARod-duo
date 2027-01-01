@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:block/cube_all",
-  "textures": {
-    "all": "justarod:block/maggot_reactor_port_linked"
-  }
-}

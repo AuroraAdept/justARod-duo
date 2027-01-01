@@ -23,7 +23,6 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.cneko.justarod.body.AscarisBodyInteractions;
 import org.cneko.justarod.body.BodyWorld;
-import org.cneko.justarod.entity.Pregnant;
 
 import java.util.Map;
 import java.util.UUID;
@@ -32,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 柔暖体腔软垫（体温暖窝核心方块，内外通用）：
  * - 柔和玫瑰蜜桃暖光，踩落减免 85% 摔落伤害并带轻微软垫缓冲；
- * - 右键依偎歇息：温暖回血、恢复少量饱食度、清除疲劳与宫寒、飘出暖桃光尘与爱心；
+ * - 右键依偎歇息：温暖回血、恢复少量饱食度、飘出暖桃光尘与爱心；
  * - 在粉白蛔虫娘体内依偎时，还会温柔安抚她的执念、提升亲密并触发她的暖心轻语！
  */
 public class AscarisWarmCushionBlock extends AscarisTissueBlock {
@@ -96,11 +95,6 @@ public class AscarisWarmCushionBlock extends AscarisTissueBlock {
         if (sp.getFoodData().getFoodLevel() < 20) {
             sp.getFoodData().eat(3, 0.5f);
         }
-        if (sp instanceof Pregnant p) {
-            if (p.getFatigue() > 0) p.setFatigue(0);
-            if (p.getUterineCold() > 0) p.setUterineCold(0);
-        }
-
         sl.playSound(null, pos, SoundEvents.WOOL_STEP, SoundSource.BLOCKS, 0.65f, 0.9f);
         sl.sendParticles(ParticleTypes.HEART, pos.getX() + 0.5, pos.getY() + 1.0, pos.getZ() + 0.5, 6, 0.45, 0.3, 0.45, 0.02);
         sl.sendParticles(WARM_PEACH, pos.getX() + 0.5, pos.getY() + 0.85, pos.getZ() + 0.5, 12, 0.5, 0.3, 0.5, 0.02);

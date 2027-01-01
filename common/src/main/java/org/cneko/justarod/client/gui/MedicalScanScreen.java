@@ -9,13 +9,13 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import org.cneko.justarod.Justarod;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 
 public abstract class MedicalScanScreen extends Screen {
     public static final Identifier SCANNER_BG = Identifier.fromNamespaceAndPath(Justarod.MODID, "textures/gui/medical/scanner_bg.png");
 
     protected final LivingEntity targetEntity;
-    protected final Pregnant pregnantData;
+    protected final AscarisHost hostData;
 
     protected final int imageWidth = 256;
     protected final int imageHeight = 256;
@@ -31,7 +31,7 @@ public abstract class MedicalScanScreen extends Screen {
     public MedicalScanScreen(LivingEntity targetEntity) {
         super(Component.literal("扫喵ing"));
         this.targetEntity = targetEntity;
-        this.pregnantData = (Pregnant) targetEntity;
+        this.hostData = (AscarisHost) targetEntity;
     }
 
     @Override

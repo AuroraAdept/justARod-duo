@@ -1,5 +1,6 @@
 package org.cneko.justarod.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -87,6 +88,10 @@ public final class MaggotClingController {
                 ? normalizeSlot(target.getClingSlot())
                 : MaggotEntity.CLING_NONE;
         if (previousSlot == targetSlot) return;
+        if (!target.canClingToPlayer(level, player)) {
+            player.sendOverlayMessage(Component.translatable("justarod.maggot.cling.full", JRConfig.maggotClingLimit()));
+            return;
+        }
 
         // 若目标槽位已有其他蛆娘：原槽位有效则互换，否则帮原占坑蛆娘挪到空位或轻放
         MaggotEntity occupant = findOccupant(level, player, targetSlot, target);
@@ -106,7 +111,7 @@ public final class MaggotClingController {
         if (target.isClinging() && target.getClingHostId() != player.getId()) {
             target.detachFromHost(false);
         }
-        target.attachToHost(player, targetSlot);
+        if (!target.attachToHost(player, targetSlot)) return;
         player.sendOverlayMessage(Component.translatable(
                 "justarod.maggot.cling.attached",
                 target.getDisplayName(),

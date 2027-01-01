@@ -13,7 +13,7 @@ import java.util.Map;
 
 /**
  * 配置构建器：声明默认值与中英注释，首次运行时生成带注释的配置文件。
- * 结构与 toNeko 的 ConfigBuilder 一致，配置项按声明顺序写出。
+ * 配置项按声明顺序写出。
  */
 public class ConfigBuilder {
     private static final Logger LOGGER = LogUtils.getLogger();

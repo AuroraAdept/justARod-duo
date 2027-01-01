@@ -1,9 +1,6 @@
 package org.cneko.justarod.debug;
 
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 import org.jetbrains.annotations.Nullable;
 import org.objectweb.asm.Type;
 import org.objectweb.asm.tree.AnnotationNode;
@@ -90,8 +87,7 @@ public final class MixinTargetVerifier {
         }
         System.out.println("扫描到 " + nodes.size() + " 个已编译类");
 
-        // @Accessor 可以指向「别的 mixin 用 @Unique 注入进来的字段」（例如 SlimeTrustAccessor
-        // 读的是 SlimeTrustMixin 加到 Slime 上的 justarod$trust），先把这些字段收集起来
+        // @Accessor 也可以指向其他 Mixin 通过 @Unique 注入的字段，先收集这些字段。
         Map<String, Set<String>> injectedFields = new HashMap<>();
         for (ClassNode node : nodes.values()) {
             AnnotationNode mixin = findMixinAnnotation(node);

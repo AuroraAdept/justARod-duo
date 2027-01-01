@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.damage.JRDamageTypes;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.entity.JREntities;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisActionPayload;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
@@ -30,7 +30,6 @@ import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -116,17 +115,32 @@ public final class AscarisInfectionController {
     }
 
     /** 主动感染入口（若体内已住着已驯服原住民，不静默拒绝，而是触发领地意识把入侵者赶出体外！） */
-    public static void infectPlayer(ServerPlayer player, int targetStage, String message) {
+    public static boolean infectPlayer(ServerPlayer player, int targetStage, String message) {
+        if (player.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)) {
+            player.sendOverlayMessage(Component.translatable("message.justarod.ascaris_protection.blocked"));
+            return false;
+        }
         if (AscarisHostController.hasHostedAscaris(player)) {
             AscarisHostController.handleWildIntrusion(player, targetStage >= 2, "野生蛔虫");
-            return;
+            return false;
         }
-        Pregnant p = (Pregnant) (Object) player;
+        AscarisHost p = (AscarisHost) (Object) player;
         int minTicks = minTicksForStage(Math.max(1, Math.min(4, targetStage)));
         if (p.getAscaris() < minTicks) {
             p.setAscaris(minTicks);
         }
-        ensureEffectSynced(player, stageOf(p.getAscaris()));
+        notifyInfection(player, stageOf(p.getAscaris()), message);
+        return true;
+    }
+
+    /** 测试指令直接指定阶段，不受服药防护限制。 */
+    public static void setStageForCommand(ServerPlayer player, int stage) {
+        ((AscarisHost) (Object) player).setAscaris(minTicksForStage(stage));
+        notifyInfection(player, stage, "§d[测试] 已设为 " + stageLabel(stage));
+    }
+
+    private static void notifyInfection(ServerPlayer player, int stage, String message) {
+        ensureEffectSynced(player, stage);
         if (message != null && !message.isEmpty()) {
             player.sendSystemMessage(Component.literal(message));
         }
@@ -137,36 +151,33 @@ public final class AscarisInfectionController {
     /** 进食钩子（由 ItemStackMixin 调用）：处理生食感染 + 成虫期偷吃饥饿值 */
     public static void onFinishConsuming(Player player, ItemStack stack) {
         if (!(player instanceof ServerPlayer sp)) return;
-        Pregnant p = (Pregnant) (Object) sp;
+        AscarisHost p = (AscarisHost) (Object) sp;
         ServerLevel level = (ServerLevel) sp.level();
 
         // 1. 吞服蛔虫卵胶囊：若体内已有原住民则触发领地意识直接抽飞一条野生小虫！
-        if (stack.is(JRItems.Companion.getASCARIS_EGG_CAPSULE())) {
+        if (stack.is(JRItems.ASCARIS_EGG_CAPSULE)) {
             if (AscarisHostController.hasHostedAscaris(sp)) {
                 AscarisHostController.handleWildIntrusion(sp, true, "外来虫卵");
                 return;
             }
             int curStage = stageOf(p.getAscaris());
             int nextStage = Math.min(4, curStage + 1);
-            infectPlayer(sp, nextStage,
+            if (infectPlayer(sp, nextStage,
                     curStage == 0
                             ? "§d你吞下了一粒温热的粉白虫卵胶囊……肚子里传来一丝微妙的悸动。"
-                            : "§d虫卵胶囊加速了体内寄生！当前已进入 §c" + stageLabel(nextStage) + "§d。");
-            level.playSound(null, sp.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.PLAYERS, 0.7f, 1.05f);
+                            : "§d虫卵胶囊加速了体内寄生！当前已进入 §c" + stageLabel(nextStage) + "§d。")) {
+                level.playSound(null, sp.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.PLAYERS, 0.7f, 1.05f);
+            }
             return;
         }
 
-        // 2. 生肉/生鱼/腐肉/排泄物 概率引发蛔虫感染（「暖腹余温」可温柔隔绝生食野生虫卵！）
+        // 2. 生肉/生鱼/腐肉 概率引发蛔虫感染（「暖腹余温」可温柔隔绝生食野生虫卵！）
         float infectChance = rawFoodInfectionChance(stack);
-        if (infectChance > 0f) {
-            if (sp.hasEffect(JREffects.Companion.getWARM_BELLY_EFFECT())) {
+        if (infectChance > 0f && !sp.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)) {
+            if (sp.hasEffect(JREffects.WARM_BELLY_EFFECT)) {
                 level.sendParticles(PINK_DUST, sp.getX(), sp.getY() + 1.0, sp.getZ(), 6, 0.25, 0.2, 0.25, 0.02);
                 sp.sendOverlayMessage(Component.literal("§d「暖腹余温」护住了你的肠胃，隔绝了生食里的野生蛔虫卵~♡"));
             } else {
-                // 憋排泄卫生差时感染风险翻倍
-                if (p.getExcretion() > 20 * 60 * 10) {
-                    infectChance = Math.min(0.85f, infectChance * 1.8f);
-                }
                 if (sp.getRandom().nextFloat() < infectChance) {
                     if (AscarisHostController.hasHostedAscaris(sp)) {
                         AscarisHostController.handleWildIntrusion(sp, false, "生食虫卵");
@@ -208,7 +219,6 @@ public final class AscarisInfectionController {
     }
 
     private static float rawFoodInfectionChance(ItemStack stack) {
-        if (stack.is(JRItems.Companion.getEXCREMENT())) return 0.50f;
         if (stack.is(Items.ROTTEN_FLESH) || stack.is(Items.SPIDER_EYE)) return 0.30f;
         if (stack.is(Items.BEEF) || stack.is(Items.PORKCHOP) || stack.is(Items.MUTTON)
                 || stack.is(Items.CHICKEN) || stack.is(Items.RABBIT)
@@ -225,36 +235,23 @@ public final class AscarisInfectionController {
         if (AscarisHostController.hasHostedAscaris(player)) {
             AscarisHostController.tickHostedPlayer(player);
         }
-        Pregnant p = (Pregnant) (Object) player;
-        // 「暖腹余温」持续温柔驱散宫寒与疲劳，并轻缓舒缓饥饿
-        if (player.hasEffect(JREffects.Companion.getWARM_BELLY_EFFECT())) {
-            if (player.tickCount % 40 == 0) {
-                if (p.getUterineCold() > 0) {
-                    p.setUterineCold(Math.max(0, p.getUterineCold() - 120));
-                    if (p.getUterineCold() == 0 && player.hasEffect(JREffects.Companion.getUTERINE_COLD_EFFECT())) {
-                        player.removeEffect(JREffects.Companion.getUTERINE_COLD_EFFECT());
-                    }
-                }
-                if (p.getFatigue() > 0) {
-                    p.setFatigue(Math.max(0, p.getFatigue() - 60));
-                }
-            }
+        AscarisHost p = (AscarisHost) (Object) player;
+        // 「暖腹余温」缓解饥饿
+        if (player.hasEffect(JREffects.WARM_BELLY_EFFECT)) {
             if (player.tickCount % 160 == 0 && player.getFoodData().getFoodLevel() < 18) {
                 player.getFoodData().eat(1, 0.2f);
             }
         }
         int ticks = p.getAscaris();
         if (ticks <= 0) {
-            if (player.hasEffect(JREffects.Companion.getASCARIS_INFECTION_EFFECT())) {
-                player.removeEffect(JREffects.Companion.getASCARIS_INFECTION_EFFECT());
+            if (player.hasEffect(JREffects.ASCARIS_INFECTION_EFFECT)) {
+                player.removeEffect(JREffects.ASCARIS_INFECTION_EFFECT);
             }
             return;
         }
 
-        // 推进病程（熬夜疲劳或免疫低下时增速）
-        int inc = (p.getFatigue() > Pregnant.FATIGUE_STAGE_3 || p.getAids() > 0) ? 2 : 1;
         int prevStage = stageOf(ticks);
-        ticks = Math.min(ticks + inc, 20 * 60 * 20 * 10);
+        ticks = Math.min(ticks + 1, 20 * 60 * 20 * 10);
         p.setAscaris(ticks);
         int stage = stageOf(ticks);
 
@@ -323,16 +320,6 @@ public final class AscarisInfectionController {
                         AscarisVisualEventPayload.EVENT_OBSTRUCTION_CRAMP, player.getId(), stage, 0));
                 player.sendOverlayMessage(Component.literal("§c§l剧烈腹绞痛袭来！§r§d里面已经完全长大了……快服用宝塔糖或阿苯达唑驱虫！"));
             }
-            // 硬核传染：重度感染且排泄卫生差时，贴身接触可能传染给其他玩家
-            if (player.tickCount % 400 == 0 && p.getExcretion() > 20 * 60 * 5) {
-                List<ServerPlayer> nearby = level.getEntitiesOfClass(ServerPlayer.class, player.getBoundingBox().inflate(2.2),
-                        other -> other != player && other.isAlive() && ((Pregnant) (Object) other).getAscaris() <= 0);
-                for (ServerPlayer other : nearby) {
-                    if (player.getRandom().nextFloat() < 0.15f) {
-                        infectPlayer(other, 1, "§e与重度蛔虫感染者贴身接触后，你总觉得肚子有点不舒服……");
-                    }
-                }
-            }
         }
     }
 
@@ -340,7 +327,7 @@ public final class AscarisInfectionController {
         ServerLevel level = (ServerLevel) player.level();
         switch (stage) {
             case 2 -> {
-                player.sendSystemMessage(Component.literal("§e[蛔虫感染 · Ⅱ期肺部移行] §f你突然剧烈咳嗽起来，胸腹间似乎有细小的生命正在游走……"));
+                player.sendSystemMessage(Component.literal("§e[蛔虫感染 · Ⅱ期肺部移行] §f你突然剧烈咳嗽起来，胸腹间似乎有细小的生命正在游走……§7（此时服用宝塔糖可排出一只迷你野生蛔虫娘）"));
                 level.playSound(null, player.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.PLAYERS, 0.7f, 1.15f);
             }
             case 3 -> {
@@ -378,7 +365,7 @@ public final class AscarisInfectionController {
     private static void ensureEffectSynced(ServerPlayer player, int stage) {
         if (stage <= 0) return;
         player.addEffect(new MobEffectInstance(
-                JREffects.Companion.getASCARIS_INFECTION_EFFECT(),
+                JREffects.ASCARIS_INFECTION_EFFECT,
                 100,
                 Math.max(0, stage - 1),
                 false,
@@ -389,9 +376,27 @@ public final class AscarisInfectionController {
 
     // ===== 双药驱虫入口（宝塔糖哌嗪温和麻痹 vs 阿苯达唑硬核强杀） =====
 
+    public static int protectionHours(int drugType) {
+        return drugType == DRUG_ALBENDAZOLE ? 2 : 1;
+    }
+
     public static boolean administerDewormer(LivingEntity target, int drugType, @Nullable Player giver) {
         if (!(target instanceof ServerPlayer host)) return false;
-        Pregnant p = (Pregnant) (Object) host;
+        if (isExpelling(host)) {
+            if (giver != null) {
+                giver.sendSystemMessage(Component.literal("§e药效正在剧烈发作中，请稍候片刻！"));
+            }
+            return false;
+        }
+
+        int hours = protectionHours(drugType);
+        // 同等级效果按原版规则保留更长的剩余时间。
+        boolean refreshed = host.addEffect(new MobEffectInstance(JREffects.ASCARIS_PROTECTION_EFFECT,
+                hours * 60 * 60 * 20, 0, false, false, true));
+        host.sendOverlayMessage(refreshed
+                ? Component.translatable("message.justarod.ascaris_protection.applied", hours)
+                : Component.translatable("message.justarod.ascaris_protection.kept"));
+        AscarisHost p = (AscarisHost) (Object) host;
         int stage = stageOf(p.getAscaris());
         ServerLevel level = (ServerLevel) host.level();
 
@@ -411,18 +416,14 @@ public final class AscarisInfectionController {
             return true;
         }
 
-        if (ACTIVE_EXPULSIONS.containsKey(host.getUUID())) {
-            if (giver != null) {
-                giver.sendSystemMessage(Component.literal("§e药效正在剧烈发作中，请稍候片刻！"));
-            }
-            return false;
-        }
-
-        // Ⅰ~Ⅱ期（尚未长成成虫）：直接清除幼虫，不产出成体蛔虫娘
+        // 早期立即清除感染，只有Ⅱ期宝塔糖会排出可驯服的迷你野生蛔虫娘。
         if (stage < 3) {
-            p.setAscaris(0);
-            host.removeEffect(JREffects.Companion.getASCARIS_INFECTION_EFFECT());
-            BodyAscarisBridge.despawnForHost(level.getServer(), host.getUUID());
+            cureCleanly(host);
+            if (stage == 2 && drugType == DRUG_PAGODA) {
+                AscarisHostController.expelWildIntruder(host, true);
+                host.sendSystemMessage(Component.translatable("message.justarod.pagoda_candy.expel_mini"));
+                return true;
+            }
             level.playSound(null, host.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, host.getX(), host.getY() + 1.0, host.getZ(), 10, 0.4, 0.5, 0.4, 0.04);
             host.sendSystemMessage(Component.literal(drugType == DRUG_PAGODA
@@ -481,10 +482,9 @@ public final class AscarisInfectionController {
     }
 
     private static void completeExpulsion(ServerLevel level, ServerPlayer host, ExpulsionTask task) {
-        Pregnant p = (Pregnant) (Object) host;
+        AscarisHost p = (AscarisHost) (Object) host;
         p.setAscaris(0);
-        host.removeEffect(JREffects.Companion.getASCARIS_INFECTION_EFFECT());
-        BodyAscarisBridge.despawnForHost(level.getServer(), host.getUUID());
+        host.removeEffect(JREffects.ASCARIS_INFECTION_EFFECT);
 
         ServerPlayNetworking.send(host, new AscarisVisualEventPayload(
                 AscarisVisualEventPayload.EVENT_EXPULSION_FINISH, host.getId(), task.drugType, 0));
@@ -529,11 +529,8 @@ public final class AscarisInfectionController {
 
     public static void cureCleanly(ServerPlayer player) {
         ACTIVE_EXPULSIONS.remove(player.getUUID());
-        ((Pregnant) (Object) player).setAscaris(0);
-        player.removeEffect(JREffects.Companion.getASCARIS_INFECTION_EFFECT());
-        if (player.level() instanceof ServerLevel sl) {
-            BodyAscarisBridge.despawnForHost(sl.getServer(), player.getUUID());
-        }
+        ((AscarisHost) (Object) player).setAscaris(0);
+        player.removeEffect(JREffects.ASCARIS_INFECTION_EFFECT);
     }
 
     private static final class ExpulsionTask {

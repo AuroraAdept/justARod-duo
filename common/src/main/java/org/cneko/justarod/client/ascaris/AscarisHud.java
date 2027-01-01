@@ -13,7 +13,7 @@ import net.minecraft.world.entity.player.Player;
 import org.cneko.justarod.Justarod;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 
 /**
  * 蛔虫感染 & 粉白长尾缠绕的高辨识度 HUD 视觉引擎：
@@ -49,10 +49,10 @@ public final class AscarisHud {
         int h = g.guiHeight();
         float time = (player.tickCount + mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)) / 20.0f;
 
-        int ascarisTicks = (player instanceof Pregnant p) ? p.getAscaris() : 0;
+        int ascarisTicks = (player instanceof AscarisHost p) ? p.getAscaris() : 0;
         int stage = AscarisInfectionController.stageOf(ascarisTicks);
         boolean hosted = AscarisClientState.hasHostedAscaris()
-                || (player instanceof Pregnant p && p.hasHostedAscaris());
+                || (player instanceof AscarisHost p && p.hasHostedAscaris());
 
         // 0. 粉白蛔虫娘体内：超克制暖桃色体温呼吸微晕 + 左上角硬核体内生理监护面板
         if (AscarisClientState.hasBodyWarmth()) {

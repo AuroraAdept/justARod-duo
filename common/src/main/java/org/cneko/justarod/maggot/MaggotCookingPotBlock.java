@@ -1,5 +1,6 @@
 package org.cneko.justarod.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -103,14 +104,14 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new MaggotCookingPotBlockEntity(JRBlockEntities.INSTANCE.getMAGGOT_COOKING_POT(), pos, state);
+        return new MaggotCookingPotBlockEntity(JRBlockEntities.MAGGOT_COOKING_POT, pos, state);
     }
 
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide()) return null;
-        return createTickerHelper(type, JRBlockEntities.INSTANCE.getMAGGOT_COOKING_POT(), MaggotCookingPotBlockEntity::serverTick);
+        return createTickerHelper(type, JRBlockEntities.MAGGOT_COOKING_POT, MaggotCookingPotBlockEntity::serverTick);
     }
 
     @Override
@@ -147,6 +148,13 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
         // 2. 投加调味料 / 配菜
         String seasoning = MaggotCookingCompat.identifySeasoning(stack);
         if (!seasoning.isEmpty()) {
+            if (!JRConfig.isMaggotCookingEnabled() && (pot.isCookingActive()
+                    || !MaggotCookingCompat.canAddBathIngredient(pot.getSeasonings(), seasoning))) {
+                if (player instanceof ServerPlayer sp) {
+                    sp.sendOverlayMessage(Component.literal("§d温泉只需要一份牛奶和一份甜食，蜂蜜或营养凝胶也可以。"));
+                }
+                return InteractionResult.SUCCESS;
+            }
             if (!level.isClientSide() && level instanceof ServerLevel sl) {
                 MaggotEntity inside = MaggotCookingController.findCookingMaggotAt(sl, pos);
                 if (inside != null) {
@@ -167,10 +175,10 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
                                 ? " §d（已调出温润牛奶甜汤——放进已驯服粉白蛆娘会触发温泉泡澡彩蛋！）" : "";
                         sp.sendOverlayMessage(Component.literal("§a已向炖锅投入「"
                                 + MaggotCookingCompat.seasoningDisplayName(seasoning) + "」（"
-                                + pot.getSeasonings().size() + "/" + MaggotCookingPotBlockEntity.MAX_SEASONINGS + "）" + tip));
+                                + pot.getSeasonings().size() + "/" + (JRConfig.isMaggotCookingEnabled() ? MaggotCookingPotBlockEntity.MAX_SEASONINGS : 2) + "）" + tip));
                     }
                 } else if (player instanceof ServerPlayer sp) {
-                    sp.sendOverlayMessage(Component.literal("§e炖锅里的配菜已经加满啦（4/4）！现在把活体蛆娘丢进来吧~"));
+                    sp.sendOverlayMessage(Component.literal("§e炖锅已经满了（4/4）。"));
                 }
             }
             return InteractionResult.SUCCESS;
@@ -195,6 +203,24 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
             MaggotEntity inside = MaggotCookingController.findCookingMaggotAt(sl, pos);
             if (inside != null) {
                 MaggotCookingController.rescueMaggot(sl, inside, player, true);
+                return InteractionResult.SUCCESS;
+            }
+            if (!JRConfig.isMaggotCookingEnabled() && player instanceof ServerPlayer sp) {
+                if (!MaggotCookingCompat.isHeatSource(sl, pos.below())) {
+                    sp.sendOverlayMessage(Component.literal("§e请在炖锅下方放置点燃的营火等热源。"));
+                    return InteractionResult.SUCCESS;
+                }
+                if (!MaggotCookingCompat.isOnsenSeasoningCombo(pot.getSeasonings())) {
+                    sp.sendOverlayMessage(Component.literal("§d温泉需要牛奶和一份甜食、蜂蜜或营养凝胶。"));
+                    return InteractionResult.SUCCESS;
+                }
+                for (MaggotEntity guest : MaggotEntity.getClingingMaggotsOn(sl, player)) {
+                    if (guest.isTame() && !guest.isWild()) {
+                        MaggotCookingController.tryStartCooking(sl, guest, pos, player);
+                        return InteractionResult.SUCCESS;
+                    }
+                }
+                sp.sendOverlayMessage(Component.literal("§d温泉准备好了，带一只已驯服的粉白蛆娘贴身后空手右键吧。"));
                 return InteractionResult.SUCCESS;
             }
             // 3. 玩家身上正贴着蛆娘（非潜行也可提示；潜行由 UseBlockCallback 已优先丢入）
@@ -233,7 +259,7 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
         }
         level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GENERIC.value(), SoundSource.BLOCKS, 0.7f, 1.25f);
         if (player instanceof ServerPlayer sp) {
-            sp.sendOverlayMessage(Component.literal("§6端出了热腾腾的 " + dish.getHoverName().getString() + "！"));
+            sp.sendOverlayMessage(Component.literal("§d取出了 " + dish.getHoverName().getString() + "！"));
         }
     }
 }

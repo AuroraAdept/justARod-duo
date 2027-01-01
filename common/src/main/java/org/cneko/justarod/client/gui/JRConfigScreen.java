@@ -24,12 +24,11 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
 /**
- * JustARod 配置屏幕（粉色主题，结构参考 toNeko 的 ConfigScreen）。
+ * JustARod 配置屏幕。
  * 左侧为按分组折叠的配置树，右侧是布尔开关按钮 / 数值输入框，
- * 底部有「应用」与「关闭」按钮，列表末尾附带一条随机语录彩蛋。
+ * 底部有「应用」与「关闭」按钮。
  */
 public class JRConfigScreen extends Screen {
     private final Screen lastScreen;
@@ -91,7 +90,6 @@ public class JRConfigScreen extends Screen {
         for (ConfigNode node : configTree) {
             addNodeToUI(node, 0);
         }
-        configList.addEntry(new RandomTextEntry(configList.width));
 
         configList.setScrollAmount(oldScroll);
     }
@@ -438,8 +436,8 @@ public class JRConfigScreen extends Screen {
         }
 
         private Component getBoolText(boolean val) {
-            return val ? Component.literal("✅ ").append(Component.translatable("screen.justarod.config.button.true")).withStyle(ChatFormatting.GREEN)
-                    : Component.literal("❌ ").append(Component.translatable("screen.justarod.config.button.false")).withStyle(ChatFormatting.RED);
+            return val ? Component.literal("").append(Component.translatable("screen.justarod.config.button.true")).withStyle(ChatFormatting.GREEN)
+                    : Component.literal("").append(Component.translatable("screen.justarod.config.button.false")).withStyle(ChatFormatting.RED);
         }
 
         @Override
@@ -506,37 +504,4 @@ public class JRConfigScreen extends Screen {
         @Override public List<? extends GuiEventListener> children() { return widgets; }
     }
 
-    private static class RandomTextEntry extends Entry {
-        private final int width;
-        private final Button randomBtn;
-        private Component currentText;
-        private static final int MAX_RANDOM = 8;
-
-        public RandomTextEntry(int width) {
-            this.width = width;
-            updateText();
-            this.randomBtn = Button.builder(Component.translatable("screen.justarod.config.button.random"), btn -> updateText())
-                    .bounds(0, 0, 80, 20).build();
-        }
-
-        private void updateText() {
-            int r = new Random().nextInt(MAX_RANDOM);
-            currentText = Component.translatable("screen.justarod.config.random." + r)
-                    .withStyle(ChatFormatting.ITALIC, ChatFormatting.LIGHT_PURPLE);
-        }
-
-        @Override
-        public void render(GuiGraphicsExtractor guiGraphics, int x, int y, int mouseX, int mouseY, float partialTick) {
-            guiGraphics.centeredText(Minecraft.getInstance().font, currentText, x + width / 2, y + 8, 0xFFFFFFFF);
-            randomBtn.setX(x + (width - randomBtn.getWidth()) / 2);
-            randomBtn.setY(y + 25);
-            randomBtn.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
-        }
-
-        public boolean mouseClicked(double mouseX, double mouseY, int button) { return randomBtn.mouseClicked(new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(button, 0)), false); }
-        @Override public void setFocused(boolean focused) { randomBtn.setFocused(focused); }
-        @Override public boolean isFocused() { return randomBtn.isFocused(); }
-        @Override public int getHeight() { return 55; }
-        @Override public List<? extends GuiEventListener> children() { return List.of(randomBtn); }
-    }
 }

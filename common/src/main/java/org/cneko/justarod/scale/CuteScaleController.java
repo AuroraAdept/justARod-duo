@@ -37,8 +37,6 @@ public final class CuteScaleController {
 
     private static final Identifier MOD_SCALE = id("cute_scale_size");
     private static final Identifier MOD_BODY_SCALE = id("inside_body_size");
-    private static final Identifier MOD_REBIRTH_SCALE = id("rebirth_newborn_size");
-    private static final Identifier MOD_SEQUENCE_SCALE = id("body_entry_sequence_size");
     private static final Identifier MOD_SPEED = id("cute_scale_speed");
     private static final Identifier MOD_JUMP = id("cute_scale_jump");
     private static final Identifier MOD_GRAVITY = id("cute_scale_gravity");
@@ -50,57 +48,7 @@ public final class CuteScaleController {
     private static final Identifier MOD_CAMERA_DIST = id("cute_scale_camera_dist");
 
     private static final Map<UUID, Float> SMOOTH_SCALE = new ConcurrentHashMap<>();
-    private static final Map<UUID, NewbornScaleState> NEWBORN_SCALES = new ConcurrentHashMap<>();
-    private static final Map<UUID, Float> SEQUENCE_SCALES = new ConcurrentHashMap<>();
-
-    private static final class NewbornScaleState {
-        final float targetMultiplier;
-        int remainingTicks;
-
-        NewbornScaleState(float targetMultiplier, int remainingTicks) {
-            this.targetMultiplier = targetMultiplier;
-            this.remainingTicks = remainingTicks;
-        }
-    }
-
     private CuteScaleController() {
-    }
-
-    /** 赋予再分娩后的临时迷你「新生体型」（瞬态修饰符，不影响玩家原 cute_scale，可随时 /body grow 解除）。 */
-    public static void applyNewbornScale(Player player, float targetMultiplier, int durationTicks) {
-        if (player == null || durationTicks <= 0) return;
-        float clamped = Mth.clamp(targetMultiplier, 0.45f, 0.95f);
-        NEWBORN_SCALES.put(player.getUUID(), new NewbornScaleState(clamped, durationTicks));
-        refreshBodyScale(player);
-    }
-
-    public static boolean clearNewbornScale(Player player) {
-        if (player == null) return false;
-        boolean removed = NEWBORN_SCALES.remove(player.getUUID()) != null;
-        if (removed) {
-            removeModifier(player, Attributes.SCALE, MOD_REBIRTH_SCALE);
-            refreshBodyScale(player);
-        }
-        return removed;
-    }
-
-    public static boolean hasNewbornScale(UUID uuid) {
-        return NEWBORN_SCALES.containsKey(uuid);
-    }
-
-    /** 进入动画期间的临时瞬态缩放覆盖（不改动玩家原本的 cute_scale，动画结束立即卸载）。 */
-    public static void setSequenceScale(Player player, float targetMultiplier) {
-        if (player == null) return;
-        SEQUENCE_SCALES.put(player.getUUID(), Mth.clamp(targetMultiplier, 0.28f, 1.0f));
-        refreshBodyScale(player);
-    }
-
-    public static void clearSequenceScale(Player player) {
-        if (player == null) return;
-        if (SEQUENCE_SCALES.remove(player.getUUID()) != null) {
-            removeModifier(player, Attributes.SCALE, MOD_SEQUENCE_SCALE);
-            refreshBodyScale(player);
-        }
     }
 
     private static Identifier id(String path) {
@@ -111,7 +59,7 @@ public final class CuteScaleController {
     public static float getCuteScale(LivingEntity entity) {
         if (entity == null) return 1.0f;
         if (entity instanceof Player) {
-            AttributeInstance attr = entity.getAttribute(JRAttributes.Companion.getPLAYER_CUTE_SCALE());
+            AttributeInstance attr = entity.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
             if (attr != null) {
                 return Mth.clamp((float) attr.getValue(), MIN_SCALE, MAX_SCALE);
             }
@@ -128,7 +76,7 @@ public final class CuteScaleController {
     /** 供客户端防抖混合器使用：当前实际生效的体型比例 */
     public static float getEffectiveClientScale(Player player) {
         if (player == null) return 1.0f;
-        AttributeInstance attr = player.getAttribute(JRAttributes.Companion.getPLAYER_CUTE_SCALE());
+        AttributeInstance attr = player.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
         if (attr != null && Math.abs(attr.getValue() - 1.0) > 0.005) {
             return Mth.clamp(player.getScale(), MIN_SCALE, MAX_SCALE);
         }
@@ -138,18 +86,7 @@ public final class CuteScaleController {
     /** 服务端每 Tick 丝滑插值并同步联动全部物理修饰符 */
     public static void tickPlayer(Player player) {
         if (player.level().isClientSide()) return;
-        NewbornScaleState nb = NEWBORN_SCALES.get(player.getUUID());
-        if (nb != null) {
-            if (!player.isAlive() || --nb.remainingTicks <= 0) {
-                NEWBORN_SCALES.remove(player.getUUID());
-                removeModifier(player, Attributes.SCALE, MOD_REBIRTH_SCALE);
-                if (player instanceof net.minecraft.server.level.ServerPlayer sp && sp.isAlive()) {
-                    sp.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
-                            "§d「新生余韵」渐渐褪去，你暖融融地恢复了原本的体型~"));
-                }
-            }
-        }
-        AttributeInstance cuteAttr = player.getAttribute(JRAttributes.Companion.getPLAYER_CUTE_SCALE());
+        AttributeInstance cuteAttr = player.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
         if (cuteAttr == null) return;
 
         float target = Mth.clamp((float) cuteAttr.getValue(), MIN_SCALE, MAX_SCALE);
@@ -177,7 +114,7 @@ public final class CuteScaleController {
 
     /** 立即设置基础值并立刻对齐（供测试与指令使用） */
     public static void setCuteScaleImmediate(Player player, double targetScale) {
-        AttributeInstance cuteAttr = player.getAttribute(JRAttributes.Companion.getPLAYER_CUTE_SCALE());
+        AttributeInstance cuteAttr = player.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
         if (cuteAttr == null) return;
         float clamped = Mth.clamp((float) targetScale, MIN_SCALE, MAX_SCALE);
         cuteAttr.setBaseValue(clamped);
@@ -197,8 +134,6 @@ public final class CuteScaleController {
 
     public static void onPlayerRemoved(UUID uuid) {
         SMOOTH_SCALE.remove(uuid);
-        NEWBORN_SCALES.remove(uuid);
-        SEQUENCE_SCALES.remove(uuid);
     }
 
     private static void applyScale(Player player, float scale) {
@@ -209,28 +144,11 @@ public final class CuteScaleController {
                     AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         }
         boolean insideBody = player.isAlive() && player.level().dimension().equals(BodyWorld.DIMENSION) && JRConfig.isInsideBodyEnabled();
-        Float seqMult = insideBody ? null : SEQUENCE_SCALES.get(player.getUUID());
-        if (seqMult != null) {
-            putTransient(player, Attributes.SCALE, MOD_SEQUENCE_SCALE, seqMult - 1.0,
-                    AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-        } else {
-            removeModifier(player, Attributes.SCALE, MOD_SEQUENCE_SCALE);
-        }
-        NewbornScaleState nb = (insideBody || seqMult != null) ? null : NEWBORN_SCALES.get(player.getUUID());
-        if (nb != null) {
-            putTransient(player, Attributes.SCALE, MOD_REBIRTH_SCALE, nb.targetMultiplier - 1.0,
-                    AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
-        } else {
-            removeModifier(player, Attributes.SCALE, MOD_REBIRTH_SCALE);
-        }
         if (insideBody) {
             limitBodyScale(player);
             scale = player.getScale();
         } else {
             removeModifier(player, Attributes.SCALE, MOD_BODY_SCALE);
-            if (nb != null || seqMult != null) {
-                scale = player.getScale();
-            }
         }
         if (Math.abs(scale - 1.0f) < 0.003f) {
             clearMovementModifiers(player);

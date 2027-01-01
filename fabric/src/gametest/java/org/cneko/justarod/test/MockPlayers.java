@@ -7,7 +7,6 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.world.level.GameType;
 
 import java.util.UUID;
 
@@ -18,7 +17,7 @@ import java.util.UUID;
  * 测试中 {@code player.connection}/{@code setGameMode} 这类调用会直接失效。
  * <p>
  * 因此这里按原版实现重建同样的“已连接、已进入世界的模拟服务端玩家”：
- * 构造 {@link ServerPlayer}（游戏模式 CREATIVE）、建一条 serverbound 连接的
+ * 构造使用实际游戏模式的 {@link ServerPlayer}、建一条 serverbound 连接的
  * {@link EmbeddedChannel}，再通过 {@code PlayerList#placeNewPlayer} 真正放进世界。
  */
 public final class MockPlayers {
@@ -34,12 +33,7 @@ public final class MockPlayers {
                 helper.getLevel().getServer(),
                 helper.getLevel(),
                 cookie.gameProfile(),
-                cookie.clientInformation()) {
-            @Override
-            public GameType gameMode() {
-                return GameType.CREATIVE;
-            }
-        };
+                cookie.clientInformation());
 
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         // 通道由 Connection 持有，placeNewPlayer 之后正常收发数据包。

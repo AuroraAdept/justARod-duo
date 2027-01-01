@@ -1,5 +1,6 @@
 package org.cneko.justarod.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -69,6 +70,7 @@ public final class MaggotCookingCompat {
         if (block instanceof MaggotCookingPotBlock) {
             return CookwareKind.JR_POT;
         }
+        if (!JRConfig.isMaggotCookingEnabled()) return CookwareKind.NONE;
         if (state.is(Blocks.WATER_CAULDRON)) {
             return CookwareKind.CAULDRON;
         }
@@ -148,10 +150,9 @@ public final class MaggotCookingCompat {
         return true;
     }
 
-    /** 判断物品是否为厨刀 / 手术刀 / 切片利器（支持农夫乐事刀具标签、本模组手术刀及剑类） */
+    /** 判断物品是否为厨刀或切片利器（支持农夫乐事刀具标签、剑类） */
     public static boolean isCulinaryKnife(ItemStack stack) {
         if (stack.isEmpty()) return false;
-        if (stack.is(JRItems.Companion.getSCALPEL())) return true;
         if (stack.is(FD_KNIVES) || stack.is(COMMON_KNIVES) || stack.is(ItemTags.SWORDS)) return true;
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         String path = id.getPath().toLowerCase(Locale.ROOT);
@@ -171,7 +172,7 @@ public final class MaggotCookingCompat {
         if (stack.is(Items.CARROT) || stack.is(Items.POTATO) || stack.is(Items.BAKED_POTATO)
                 || stack.is(Items.BEETROOT) || stack.is(Items.BROWN_MUSHROOM) || stack.is(Items.RED_MUSHROOM)
                 || stack.is(Items.EGG) || stack.is(Items.KELP)) return "veggie";
-        if (stack.is(JRItems.Companion.getMAGGOT_NUTRIENT_GEL())) return "gel";
+        if (stack.is(JRItems.MAGGOT_NUTRIENT_GEL)) return "gel";
 
         // 软兼容农夫乐事等模组的常见农作物/蔬菜/乳制品/香辛料
         Identifier id = BuiltInRegistries.ITEM.getKey(stack.getItem());
@@ -208,10 +209,19 @@ public final class MaggotCookingCompat {
         return ItemStack.EMPTY;
     }
 
+    private static boolean isBathSweetener(String key) {
+        return key.equals("honey") || key.equals("sweet") || key.equals("gel");
+    }
+
+    public static boolean canAddBathIngredient(java.util.Collection<String> existing, String key) {
+        if (key.equals("milk")) return !existing.contains("milk");
+        return isBathSweetener(key) && existing.stream().noneMatch(MaggotCookingCompat::isBathSweetener);
+    }
+
     /** 判断给定调味列表是否满足「温和温泉泡澡」彩蛋（需牛奶 + 蜂蜜或甜食，且无腐肉污染） */
     public static boolean isOnsenSeasoningCombo(java.util.Collection<String> seasonings) {
         boolean hasMilk = seasonings.contains("milk");
-        boolean hasSweet = seasonings.contains("honey") || seasonings.contains("sweet") || seasonings.contains("gel");
+        boolean hasSweet = seasonings.stream().anyMatch(MaggotCookingCompat::isBathSweetener);
         boolean hasRot = seasonings.contains("rot");
         return hasMilk && hasSweet && !hasRot;
     }

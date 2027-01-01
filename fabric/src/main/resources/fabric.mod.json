@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "justarod",
   "version": "${version}",
-  "name": "JustARod",
-  "description": "meow",
+  "name": "JustARod · 蛔虫娘与蛆娘",
+  "description": "Ascaris and Maggot companions",
   "authors": [
     "CrystalNeko"
   ],
@@ -14,7 +14,7 @@
   ],
   "contact": {},
   "license": "GPL-3.0",
-  "icon": "assets/justarod/icon.png",
+  "icon": "assets/justarod/textures/item/ascaris_bell.png",
   "environment": "*",
   "entrypoints": {
     "client": [
@@ -23,9 +23,6 @@
     "main": [
       "org.cneko.justarod.fabric.JRFabric"
     ],
-    "fabric-datagen": [
-      "org.cneko.justarod.datagen.JRDataGen"
-    ],
     "modmenu": [
       "org.cneko.justarod.fabric.JRModMenu"
     ]
@@ -33,31 +30,14 @@
   "depends": {
     "fabricloader": ">=0.19.4",
     "fabric-api": "*",
-    "minecraft": ">=${minecraft_version}",
-    "fabric-language-kotlin": "*",
+    "minecraft": "~${minecraft_version}",
     "java": ">=25",
-    "geckolib": "*",
-    "toneko": ">=2.0.0"
+    "geckolib": "*"
   },
   "suggests": {
-    "patchouli": "*",
     "modmenu": "*"
   },
   "mixins": [
     "justarod.mixins.json"
-  ],
-  "accessWidener" : "justarod.accessWideners.accessWidener",
-  "custom": {
-    "loom:injected_interfaces": {
-      "net/minecraft/world/entity/player/Player": [
-        "org/cneko/justarod/entity/Powerable",
-        "org/cneko/justarod/entity/Pregnant",
-        "org/cneko/justarod/entity/BDSMable"
-      ],
-      "org/cneko/toneko/common/mod/entities/RavennEntity": ["org/cneko/justarod/entity/Pregnant"],
-      "org/cneko/toneko/common/mod/entities/NekoEntity": ["org/cneko/justarod/entity/Insertable"],
-      "net/minecraft/world/entity/Entity": ["org/cneko/justarod/entity/Fallible"],
-      "net/minecraft/world/entity/LivingEntity": ["org/cneko/justarod/entity/Insertable"]
-    }
-  }
+  ]
 }

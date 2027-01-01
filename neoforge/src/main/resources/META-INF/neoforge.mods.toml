@@ -6,12 +6,12 @@ license = "GPL-3.0"
 [[mods]]
 modId = "justarod"
 version = "${version}"
-displayName = "JustARod"
+displayName = "JustARod · 蛔虫娘与蛆娘"
 authors = "CrystalNeko"
 description = '''
-meow
+Ascaris and Maggot companions
 '''
-logoFile = "assets/justarod/icon.png"
+logoFile = "assets/justarod/textures/item/ascaris_bell.png"
 
 [[dependencies.justarod]]
 modId = "neoforge"
@@ -35,34 +35,11 @@ versionRange = "*"
 ordering = "NONE"
 side = "BOTH"
 
-# Kotlin 运行时（Kotlin for Forge）
-[[dependencies.justarod]]
-modId = "kotlinforforge"
-type = "required"
-versionRange = "*"
-ordering = "NONE"
-side = "BOTH"
-
 [[dependencies.justarod]]
 modId = "geckolib"
 type = "required"
 versionRange = "*"
 ordering = "NONE"
-side = "BOTH"
-
-[[dependencies.justarod]]
-modId = "toneko"
-type = "required"
-versionRange = "[2.0.0,)"
-ordering = "AFTER"
-side = "BOTH"
-
-# 帕秋莉手册（可选联动：安装后可获得指南书并阅读）
-[[dependencies.justarod]]
-modId = "patchouli"
-type = "optional"
-versionRange = "*"
-ordering = "AFTER"
 side = "BOTH"
 
 [[mixins]]

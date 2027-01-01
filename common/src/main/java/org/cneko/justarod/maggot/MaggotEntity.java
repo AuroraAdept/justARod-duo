@@ -1,5 +1,6 @@
 package org.cneko.justarod.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import com.geckolib.animatable.GeoEntity;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
@@ -65,6 +66,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CakeBlock;
@@ -81,9 +83,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.cneko.justarod.api.VisualSized;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisPoseState;
-import org.cneko.justarod.disassembly.BodyPart;
-import org.cneko.justarod.disassembly.DetachedPartEntity;
-import org.cneko.justarod.disassembly.DisassemblyState;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.MaggotVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
@@ -105,7 +104,7 @@ import java.util.UUID;
  * <ul>
  *   <li>人工粉白蛆娘：天生温顺粘人、无菌医用清创（舔掉中毒/凋零/饥饿并回血）、自动消化背包腐肉垃圾产出营养凝胶与蛆娘丝；</li>
  *   <li>野生灰白蛆娘：初始警惕怕生（跑近会抱头打滚逃跑，需潜行喂食或丢食破冰）、免疫中毒与凋零、血厚能抗、自带 3 只盘旋护卫飞虫骚扰敌人、会主动刨土拾荒报恩；</li>
- *   <li>全身 4 槽位活体贴贴挂件（头顶 / 背后 / 左大腿 / 右大腿 + 潜行静坐自动膝枕 {@code cling_lap}），且头顶挂件支持联动身体拆卸「无头替身」彩蛋；</li>
+ *   <li>全身 4 槽位活体贴贴挂件（头顶 / 背后 / 左大腿 / 右大腿 + 潜行静坐自动膝枕 {@code cling_lap}）；</li>
  *   <li>大尾巴果冻弹簧物理 + 吃饱变胖缩放 + 笨蛋绊倒保龄球打滚（可滚飞僵尸）+ 肉垫防摔 + 洗香香互动 + 人工/野生交友与蛔虫娘双虫吃醋联动。</li>
  * </ul>
  */
@@ -125,7 +124,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public static final int FEED_NONE = 0;
     public static final int FEED_CAKE = 1;
     public static final int FEED_WOUND = 2;
-    public static final int FEED_PART = 3;
 
     public static final int FLAVOR_NONE = 0;
     public static final int FLAVOR_GLOW = 1;
@@ -148,6 +146,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public static final int COOK_MODE_SKILLET = 2;
     public static final int COOK_MODE_CUTTING_BOARD = 3;
     public static final int COOK_MODE_ONSEN = 4;
+    public static final int COOK_MODE_ESCAPE = 5;
 
     public static final int STOMACH_EMPTY = 0;
     public static final int STOMACH_FLESH_RED = 1;
@@ -243,8 +242,10 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_COOK_PROGRESS =
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<Boolean> DATA_REACTOR_DUTY =
-            SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_SOOT =
+            SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Long> DATA_SOOT_REACTION =
+            SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Long> DATA_DANCE_START =
             SynchedEntityData.defineId(MaggotEntity.class, EntityDataSerializers.LONG);
 
@@ -268,15 +269,12 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     private int woundDebrideTicks = 0;
     private int woundDebrideTargetId = -1;
     private boolean woundDebrideNonSterile = false;
-    private int reactorDutyTicks = 0;
     private boolean woundDetachesAfter = false;
     private boolean perchedOnCake = false;
     @Nullable
     private BlockPos vigilDeathPos = null;
     private int vigilTicks = 0;
     private int partLickTicks = 0;
-    private int headlessVisionSyncTicker = 0;
-    private boolean sentHeadlessVision = false;
     private int bedStareCooldown = 0;
     private int partGuardCooldown = 0;
     private int partBribeSuppressTicks = 0;
@@ -316,7 +314,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     private int startledCooldown = 0;
     private int ownerStillSneakTicks = 0;
     private int savedThighSlotBeforeLap = CLING_LEFT_THIGH;
-    private int headlessMessageCooldown = 0;
     private int dirtyTickCounter = 0;
     private int airTicks = 0;
     private int backpackFullNoticeCooldown = 0;
@@ -334,6 +331,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     private int cookingTicks = 0;
     private int cookingDuration = 220;
     private int cookingEscapeCooldown = 0;
+    final MaggotAccidents accidents = new MaggotAccidents(this);
     private boolean cookingEscapeChecked = false;
     private final List<String> cookingSeasonings = new ArrayList<>();
 
@@ -388,8 +386,23 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         builder.define(DATA_BACKPACK_USED, 0);
         builder.define(DATA_COOK_MODE, COOK_MODE_NONE);
         builder.define(DATA_COOK_PROGRESS, 0);
-        builder.define(DATA_REACTOR_DUTY, false);
         builder.define(DATA_DANCE_START, -1L);
+        builder.define(DATA_SOOT, MaggotAccidents.CLEAN);
+        builder.define(DATA_SOOT_REACTION, -1L);
+    }
+
+    @Override
+    public boolean checkSpawnRules(LevelAccessor level, EntitySpawnReason reason) {
+        // 异步地形生成阶段无法查询附近实体，只允许区块加载后在服务端实际刷新。
+        if (reason == EntitySpawnReason.CHUNK_GENERATION) return false;
+        if (reason == EntitySpawnReason.NATURAL && (!(level instanceof ServerLevel server)
+                || !MaggotEcologyController.canSpawnWild(server, position()))) return false;
+        return super.checkSpawnRules(level, reason);
+    }
+
+    @Override
+    public int getMaxSpawnClusterSize() {
+        return 1;
     }
 
     @Override
@@ -397,8 +410,9 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                                         EntitySpawnReason reason, @Nullable SpawnGroupData spawnData) {
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, reason, spawnData);
         // 自然刷怪默认是野生灰白蛆娘
-        if (reason == EntitySpawnReason.NATURAL || reason == EntitySpawnReason.CHUNK_GENERATION) {
+        if (reason == EntitySpawnReason.NATURAL && level instanceof ServerLevel server) {
             configureAsWild();
+            MaggotEcologyController.recordWildSpawn(server, position());
         }
         return data;
     }
@@ -455,8 +469,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         this.goalSelector.addGoal(3, new TemptGoal(this, 1.05, MaggotEntity::isLikedTreat, false) {
             @Override
             public boolean canUse() {
-                if (MaggotEntity.this.isMovementLocked() || MaggotEntity.this.isClinging()
-                        || MaggotEntity.this.isOnReactorDuty()) return false;
+                if (MaggotEntity.this.isMovementLocked() || MaggotEntity.this.isClinging()) return false;
                 if (!super.canUse() || this.player == null) return false;
                 if (MaggotEntity.this.isWild() && !MaggotEntity.this.isTame() && MaggotEntity.this.getTrust() < 30) {
                     // 未破冰的野生蛆娘只接受潜行靠近投喂
@@ -469,8 +482,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
             @Override
             public boolean canContinueToUse() {
-                if (MaggotEntity.this.isMovementLocked() || MaggotEntity.this.isClinging()
-                        || MaggotEntity.this.isOnReactorDuty()) return false;
+                if (MaggotEntity.this.isMovementLocked() || MaggotEntity.this.isClinging()) return false;
                 if (this.player == null || MaggotEntity.this.isEntityUnreachable(this.player)) return false;
                 if (Math.abs(this.player.getY() - MaggotEntity.this.getY()) > 2.5
                         && !MaggotEntity.this.hasDirectSightTo(this.player.getEyePosition())) {
@@ -485,7 +497,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 return !MaggotEntity.this.isClinging()
                         && !MaggotEntity.this.isMovementLocked()
                         && !MaggotEntity.this.isOrderedToSit()
-                        && !MaggotEntity.this.isOnReactorDuty()
                         && super.canUse();
             }
 
@@ -494,11 +505,9 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 return !MaggotEntity.this.isClinging()
                         && !MaggotEntity.this.isMovementLocked()
                         && !MaggotEntity.this.isOrderedToSit()
-                        && !MaggotEntity.this.isOnReactorDuty()
                         && super.canContinueToUse();
             }
         });
-        this.goalSelector.addGoal(5, new DetachedPartSnuggleGoal(this));
         this.goalSelector.addGoal(6, new CakeFeastGoal(this));
         this.goalSelector.addGoal(6, new BurrowContainerGoal(this));
         this.goalSelector.addGoal(7, new ClusterHuddleGoal(this));
@@ -508,11 +517,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 if (MaggotEntity.this.isClinging()
                         || MaggotEntity.this.isMovementLocked()
                         || MaggotEntity.this.isOrderedToSit()) return false;
-                // 反应堆值班期间大幅降频：每 ~4.5 秒偶尔小步扭动，极大节省群体 A* 寻路 TPS
-                if (MaggotEntity.this.isOnReactorDuty()
-                        && ((MaggotEntity.this.tickCount + MaggotEntity.this.getId()) % 90 != 0)) {
-                    return false;
-                }
                 return super.canUse();
             }
 
@@ -528,10 +532,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             @Override
             public boolean canUse() {
                 if (MaggotEntity.this.isClinging() || MaggotEntity.this.isMovementLocked()) return false;
-                if (MaggotEntity.this.isOnReactorDuty()
-                        && ((MaggotEntity.this.tickCount + MaggotEntity.this.getId()) % 25 != 0)) {
-                    return false;
-                }
                 return super.canUse();
             }
 
@@ -540,7 +540,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 super.start();
                 MaggotEntity maggot = MaggotEntity.this;
                 long now = maggot.level().getGameTime();
-                if (!maggot.isOnReactorDuty() && now >= maggot.nextCuriousVoiceTime
+                if (now >= maggot.nextCuriousVoiceTime
                         && now >= maggot.nextVoiceTime && maggot.random.nextInt(3) == 0) {
                     maggot.playMaggotVoice(MaggotVoice.CURIOUS, 0.65f, 28);
                     maggot.nextCuriousVoiceTime = now + 160;
@@ -551,10 +551,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             @Override
             public boolean canUse() {
                 if (MaggotEntity.this.isClinging() || MaggotEntity.this.isMovementLocked()) return false;
-                if (MaggotEntity.this.isOnReactorDuty()
-                        && ((MaggotEntity.this.tickCount + MaggotEntity.this.getId()) % 25 != 0)) {
-                    return false;
-                }
                 return super.canUse();
             }
         });
@@ -566,6 +562,11 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<MaggotEntity>("main", 4, state -> {
             RawAnimation animation = resolveMainAnimation(state.isMoving());
+            // Play both turns of the original 3.2 s roll in the short landing sequence.
+            float sinceLanding = sootReactionTime(state.renderState().getPartialTick());
+            boolean tumble = (animation == ART_ROLL || animation == WILD_ROLL)
+                    && sinceLanding >= 0 && sinceLanding < MaggotAccidents.TUMBLE_TICKS;
+            state.controller().setAnimationSpeed(tumble ? 64.0 / MaggotAccidents.TUMBLE_TICKS : 1.0);
             state.setAnimation(animation);
             if (animation == DANCE) {
                 // 两位舞者共用世界时钟，镜头移开再回来时也能接上同一拍。
@@ -578,7 +579,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
         controllers.add(new AnimationController<MaggotEntity>("blink", 2, state -> {
             int mood = this.getMoodState();
-            if (isDancing() || this.isOnReactorDuty()
+            if (isDancing()
                     || this.getPoseState().blocksBlink() || mood == MOOD_CREEPY_STARE || mood == MOOD_FEAST
                     || mood == MOOD_PUPATING || mood == MOOD_LIQUEFYING
                     || mood == MOOD_COOKING_STRUGGLE || mood == MOOD_COOKING_ONSEN) {
@@ -593,7 +594,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         boolean wild = this.isWild();
         MaggotPoseState pose = this.getPoseState();
         if (this.isBeingCooked()) {
-            if (getCookMode() == COOK_MODE_ONSEN && getCookProgress() >= 25) {
+            if (getCookMode() == COOK_MODE_ONSEN) {
                 return wild ? WILD_HAPPY : ART_HAPPY;
             }
             return wild ? WILD_SIT : ART_SIT;
@@ -738,18 +739,18 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     @Override
     public boolean isPushable() {
-        return !isDancing() && !isClinging() && !isBeingCooked() && !isOnReactorDuty() && super.isPushable();
+        return !isDancing() && !isClinging() && !isBeingCooked() && super.isPushable();
     }
 
     @Override
     protected void doPush(Entity entity) {
-        if (isDancing() || isClinging() || isBeingCooked() || isOnReactorDuty()) return;
+        if (isDancing() || isClinging() || isBeingCooked()) return;
         super.doPush(entity);
     }
 
     @Override
     public void push(Entity entity) {
-        if (isDancing() || isClinging() || isBeingCooked() || isOnReactorDuty()) return;
+        if (isDancing() || isClinging() || isBeingCooked()) return;
         super.push(entity);
     }
 
@@ -763,28 +764,13 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             if (!level().isClientSide() && danceTicks() >= DANCE_TICKS + 10) discard();
             return;
         }
-        if (!level().isClientSide() && this.reactorDutyTicks > 0) {
-            this.reactorDutyTicks--;
-            if (this.reactorDutyTicks == 0 && entityData.get(DATA_REACTOR_DUTY)) {
-                entityData.set(DATA_REACTOR_DUTY, false);
-            }
-        }
         if (this.onGround() || this.isClinging()) {
             this.airTicks = 0;
         } else {
             this.airTicks++;
         }
 
-        // 客户端与服务端同步更新尾巴果冻阻尼弹簧（反应堆集群值班期间休眠弹簧物理以省 CPU）
-        boolean onDuty = isOnReactorDuty();
-        if (!onDuty) {
-            tickTailSpring();
-        } else {
-            tailPosY = 0f;
-            prevTailPosY = 0f;
-            tailPosX = 0f;
-            prevTailPosX = 0f;
-        }
+        tickTailSpring();
         if (isHyperBloated()) {
             hyperBloatBlend = Math.min(1.0f, hyperBloatBlend + 0.08f);
         } else if (hyperBloatBlend > 0.0f) {
@@ -820,22 +806,13 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         }
         ServerLevel serverLevel = (ServerLevel) level();
 
-        // 反应堆集群值班轻量化快速路径：跳过十几套地面交互/实体扫描/粒子风暴，极大节省 TPS！
-        if (onDuty && !this.isBeingCooked() && !this.isClinging()) {
-            tickReactorDutyLite(serverLevel);
-            return;
-        }
-
         tickCooldowns();
         if (this.isBeingCooked()) {
             MaggotCookingController.tickCookingMaggot(serverLevel, this);
             return;
         }
-        if (!this.isClinging() && cookingEscapeCooldown <= 0 && (tickCount % 4 == 0)) {
-            if (MaggotCookingController.tryCaptureNearbyHotCookware(serverLevel, this)) {
-                return;
-            }
-        }
+        if (accidents.tickRecovery(serverLevel)) return;
+        if (MaggotCookingController.tryCaptureNearbyHotCookware(serverLevel, this)) return;
         tickSquashedPancake(serverLevel);
         tickLiquefactionCrisis(serverLevel);
         tickPupation(serverLevel);
@@ -851,7 +828,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         if (this.isClinging()) {
             tickClingPerks(serverLevel);
         } else {
-            clearHeadlessVisionIfSent(serverLevel);
             tickGroundInteractions(serverLevel);
         }
 
@@ -880,7 +856,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         if (socialCooldown > 0) socialCooldown--;
         if (jealousyTriggerCooldown > 0) jealousyTriggerCooldown--;
         if (startledCooldown > 0) startledCooldown--;
-        if (headlessMessageCooldown > 0) headlessMessageCooldown--;
         if (autoPupateCooldown > 0) autoPupateCooldown--;
         if (bedStareCooldown > 0) bedStareCooldown--;
         if (partGuardCooldown > 0) partGuardCooldown--;
@@ -1042,7 +1017,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 moodTimer = 90;
             }
             setHunger(Math.max(25, getHunger() - 40));
-            storeOutputItem(level, new ItemStack(JRItems.Companion.getMAGGOT_SILK(), 1), true);
+            storeOutputItem(level, new ItemStack(JRItems.MAGGOT_SILK, 1), true);
             level.playSound(null, blockPosition(), JRSounds.MAGGOT_SWARM_WRIGGLE, SoundSource.NEUTRAL, 0.9f, 0.85f);
             level.sendParticles(FLESH_RED_DUST, getX(), getY() + 0.35, getZ(), 18, 0.4, 0.2, 0.4, 0.04);
             level.sendParticles(CREAM_DUST, getX(), getY() + 0.35, getZ(), 16, 0.4, 0.2, 0.4, 0.04);
@@ -1069,7 +1044,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         setTrust(Math.min(100, getTrust() + 20));
         addTailImpulse(0.7f);
         if (!bySweet) {
-            storeOutputItem(level, new ItemStack(JRItems.Companion.getMAGGOT_SILK(), 2), true);
+            storeOutputItem(level, new ItemStack(JRItems.MAGGOT_SILK, 2), true);
             level.playSound(null, blockPosition(), JRSounds.MAGGOT_SWARM_WRIGGLE, SoundSource.NEUTRAL, 0.85f, 1.1f);
         }
         level.playSound(null, blockPosition(), JRSounds.MAGGOT_PURE_CHIME, SoundSource.NEUTRAL, 0.8f, 1.15f);
@@ -1129,7 +1104,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             hurtMarked = true;
             level.playSound(null, blockPosition(), SoundEvents.BEE_LOOP_AGGRESSIVE, SoundSource.NEUTRAL, 0.8f, 1.55f);
             level.sendParticles(FLY_SWARM_DUST, getX(), getY() + 0.7, getZ(), 18, 0.4, 0.3, 0.4, 0.06);
-            storeOutputItem(level, new ItemStack(JRItems.Companion.getMAGGOT_SILK(), 1), true);
+            storeOutputItem(level, new ItemStack(JRItems.MAGGOT_SILK, 1), true);
             return;
         }
 
@@ -1357,15 +1332,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 + " 嘴角沾着一点暗红，乖乖把你的东西推回脚边：「主人刚才丢下的旧身体，我已经一点不剩地收干净啦……现在这个新的，闻起来还是一样的呢♡」"));
     }
 
-    private void clearHeadlessVisionIfSent(ServerLevel level) {
-        if (!sentHeadlessVision) return;
-        sentHeadlessVision = false;
-        if (getOwner() instanceof ServerPlayer sp) {
-            ServerPlayNetworking.send(sp, new MaggotVisualEventPayload(
-                    MaggotVisualEventPayload.EVENT_HEADLESS_VISION, getId(), 0, 0));
-        }
-    }
-
     private void playMaggotVoice(MaggotVoice voice, float volume, int cooldownTicks) {
         if (!(level() instanceof ServerLevel level)) return;
         long now = level.getGameTime();
@@ -1554,18 +1520,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             }
         }
 
-        // 在装水炼药锅里自动洗香香！
-        BlockState feetState = level.getBlockState(blockPosition());
-        if (feetState.is(Blocks.WATER_CAULDRON) && getCleanliness() < 100 && tickCount % 10 == 0) {
-            washClean(level, getOwner() instanceof Player p ? p : null);
-            int waterLevel = feetState.getValue(LayeredCauldronBlock.LEVEL);
-            if (waterLevel > 1) {
-                level.setBlockAndUpdate(blockPosition(), feetState.setValue(LayeredCauldronBlock.LEVEL, waterLevel - 1));
-            } else {
-                level.setBlockAndUpdate(blockPosition(), Blocks.CAULDRON.defaultBlockState());
-            }
-            return;
-        }
+        if (tickCount % 10 == 0 && (getCleanliness() < 100 || getSoot() != MaggotAccidents.CLEAN)
+                && washInCauldron(level, blockPosition())) return;
 
         // 人工粉白蛆娘在雨里或泥巴上久待会委屈变脏；野生蛆娘在泥巴/雨里反而开心打滚
         boolean muddyOrRain = level.isRainingAt(blockPosition())
@@ -1611,7 +1567,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         }
     }
 
-    // ===== 贴贴挂件系统（4槽位 + 膝枕 + 无头替身 + 实用被动技能） =====
+    // ===== 贴贴挂件系统（4槽位 + 膝枕 + 实用被动技能） =====
 
     private void tickClingPerks(ServerLevel level) {
         Entity hostEnt = level.getEntity(getClingHostId());
@@ -1637,28 +1593,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 ownerStillSneakTicks = 0;
             } else {
                 ownerStillSneakTicks = 0;
-            }
-
-            // 联动身体拆卸：若主人拆掉了自己的头且蛆娘趴在头顶，启用真实六边形昆虫复眼后处理着色器（不再套用平庸原版夜视！）
-            if (slot == CLING_HEAD && DisassemblyState.of(player).missing(BodyPart.HEAD)) {
-                playTransientMood(MOOD_CREEPY_STARE, 30);
-                if (tickCount % 60 == 0) {
-                    for (LivingEntity mob : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(12.0),
-                            e -> e != this && e != player && e.isAlive())) {
-                        mob.addEffect(new MobEffectInstance(MobEffects.GLOWING, 50, 0, true, false));
-                    }
-                }
-                if (player instanceof ServerPlayer sp && ++headlessVisionSyncTicker >= 15) {
-                    headlessVisionSyncTicker = 0;
-                    syncHeadlessVisionHud(level, sp);
-                }
-                if (headlessMessageCooldown <= 0) {
-                    headlessMessageCooldown = 600;
-                    level.playSound(null, player.blockPosition(), JRSounds.MAGGOT_PURE_CHIME,
-                            SoundSource.NEUTRAL, 0.45f, 1.05f);
-                }
-            } else if (slot == CLING_HEAD) {
-                clearHeadlessVisionIfSent(level);
             }
 
             // 满身 3~4 只贴贴同步：在宿主屏幕最角落探出软糯尾尖，并偶发轻柔群聚蠕动声
@@ -2154,7 +2088,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     /** 活体排卵彩蛋：巨型肥尾消化期结束时，从尾尖啵叽产出一颗温热的「无菌粉白蛆卵」（已驯服优先收入小背包） */
     public void tryLayMaggotEgg(ServerLevel level) {
         eggLayCooldown = 1800;
-        ItemStack egg = new ItemStack(JRItems.Companion.getMAGGOT_EGG(), 1);
+        ItemStack egg = new ItemStack(JRItems.MAGGOT_EGG, 1);
         boolean storedInBag = false;
         if (isTame()) {
             ItemStack leftover = storeInBackpack(level, egg, true);
@@ -2265,6 +2199,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     /** 无菌医用清创疗法：舔净主人的中毒/凋零/饥饿/虚弱并轻度回血 */
     public boolean tryMedicalDebridement(ServerLevel level, Player player) {
+        if (!canClingToPlayer(level, player)) return false;
         boolean curedBadEffect = false;
         if (player.hasEffect(MobEffects.POISON)) {
             player.removeEffect(MobEffects.POISON);
@@ -2311,6 +2246,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     /** 主动为指定玩家演示一次「创口寄居清创 · 扑身舔伤口 + 活体血条」演出 */
     public void triggerWoundDebridementShowcase(ServerLevel level, Player player) {
+        if (!canClingToPlayer(level, player)) return;
         attachForWoundDebridement(player);
         this.woundDebrideTicks = 100;
         this.woundDebrideTargetId = player.getId();
@@ -2322,36 +2258,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         if (player instanceof ServerPlayer sp) {
             sp.sendOverlayMessage(Component.literal("§d细碎湿软的触感贴上你的伤口：「……别动哦，人家只啃掉已经坏死的那一层。」"));
         }
-    }
-
-    private void syncHeadlessVisionHud(ServerLevel level, ServerPlayer player) {
-        LivingEntity nearest = null;
-        double bestDistSq = 18.0 * 18.0;
-        for (LivingEntity mob : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(18.0),
-                e -> e != this && e != player && e.isAlive())) {
-            double d = mob.distanceToSqr(player);
-            if (d < bestDistSq) {
-                bestDistSq = d;
-                nearest = mob;
-            }
-        }
-        int type = MaggotVisualEventPayload.HEADLESS_TARGET_NONE;
-        int dist = 0;
-        if (nearest != null) {
-            dist = Mth.clamp((int) Math.round(Math.sqrt(bestDistSq)), 1, 99);
-            var et = nearest.getType();
-            if (et == EntityType.SKELETON || et == EntityType.WITHER_SKELETON || et == EntityType.STRAY) {
-                type = MaggotVisualEventPayload.HEADLESS_TARGET_DRY_BONE;
-            } else if (nearest.is(EntityTypeTags.UNDEAD)) {
-                type = MaggotVisualEventPayload.HEADLESS_TARGET_ROTTEN;
-            } else {
-                type = MaggotVisualEventPayload.HEADLESS_TARGET_FRESH;
-            }
-        }
-        sentHeadlessVision = true;
-        int packed = (dist & 0xFF) | ((type & 0xF) << 8);
-        ServerPlayNetworking.send(player, new MaggotVisualEventPayload(
-                MaggotVisualEventPayload.EVENT_HEADLESS_VISION, getId(), 1, packed));
     }
 
     /** 背后挂件自动吞食主人背包里的腐烂垃圾，消化产出营养凝胶或蛆娘丝 */
@@ -2383,8 +2289,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         if (digestionPoints >= 3) {
             digestionPoints = 0;
             ItemStack reward = random.nextFloat() < 0.62f
-                    ? new ItemStack(JRItems.Companion.getMAGGOT_NUTRIENT_GEL(), 1)
-                    : new ItemStack(JRItems.Companion.getMAGGOT_SILK(), 1);
+                    ? new ItemStack(JRItems.MAGGOT_NUTRIENT_GEL, 1)
+                    : new ItemStack(JRItems.MAGGOT_SILK, 1);
             // 优先收进蛆娘自己的小背包，装满后再尝试塞给主人背包，最后才掉落，彻底告别满地杂物
             ItemStack leftover = storeInBackpack(level, reward, false);
             if (!leftover.isEmpty() && !inv.add(leftover)) {
@@ -2465,8 +2371,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             return MaggotCookingController.handleInteractWhileCooking(this, player, hand, stack);
         }
 
-        // 0.5. 潜行 + 空碗右键：活捉进「活体碗装蛆娘」，可直接倒入任意热锅/农夫乐事厨具！
-        if ((player.isCrouching() || player.isShiftKeyDown()) && stack.is(Items.BOWL)) {
+        // 0.5. 潜行 + 空碗右键携带一只蛆娘。
+        if (JRConfig.allowLiveBowl() && (player.isCrouching() || player.isShiftKeyDown()) && stack.is(Items.BOWL)) {
             if (!level().isClientSide()) {
                 return MaggotCookingController.captureIntoLiveBowl((ServerLevel) level(), this, player, hand, stack);
             }
@@ -2502,7 +2408,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         }
 
         // 3. 粉红蝴蝶结铃铛：把洗干净的野生蛆娘打扮成人工粉白小公主（可逆？仅装饰升华！）
-        if (stack.is(JRItems.Companion.getMAGGOT_BEAUTY_BOW())) {
+        if (stack.is(JRItems.MAGGOT_BEAUTY_BOW)) {
             if (!level().isClientSide()) {
                 ServerLevel sl = (ServerLevel) level();
                 if (!isWild()) {
@@ -2652,7 +2558,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     }
 
     private void handleFeed(ServerLevel level, Player player, ItemStack stack) {
-        boolean isGel = stack.is(JRItems.Companion.getMAGGOT_NUTRIENT_GEL());
+        boolean isGel = stack.is(JRItems.MAGGOT_NUTRIENT_GEL);
         boolean isGarbage = isGarbageFood(stack);
         boolean isGlow = stack.is(Items.GLOW_BERRIES);
         boolean isHoney = stack.is(Items.HONEY_BOTTLE);
@@ -2751,22 +2657,36 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             if (digestionPoints >= 2) {
                 digestionPoints = 0;
                 ItemStack out = random.nextFloat() < 0.6f
-                        ? new ItemStack(JRItems.Companion.getMAGGOT_NUTRIENT_GEL(), 1)
-                        : new ItemStack(JRItems.Companion.getMAGGOT_SILK(), 1);
+                        ? new ItemStack(JRItems.MAGGOT_NUTRIENT_GEL, 1)
+                        : new ItemStack(JRItems.MAGGOT_SILK, 1);
                 storeOutputItem(level, out, true);
                 level.playSound(null, blockPosition(), JRSounds.MAGGOT_REGURGITATE, SoundSource.NEUTRAL, 0.65f, 1.25f);
             }
         } else if (isChorus && isOwnedBy(player)) {
             // 紫颂果彩蛋：瞬间闪现贴到主人头顶！
-            attachToHost(player, CLING_HEAD);
-            level.playSound(null, player.blockPosition(), SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.NEUTRAL, 0.75f, 1.3f);
+            if (attachToHost(player, CLING_HEAD)) {
+                level.playSound(null, player.blockPosition(), SoundEvents.CHORUS_FRUIT_TELEPORT, SoundSource.NEUTRAL, 0.75f, 1.3f);
+            }
         } else if (isGel && getCleanliness() < 100) {
             setCleanliness(Math.min(100, getCleanliness() + 25));
         }
     }
 
     /** 洗香香：清除泥渍、驱散盘旋飞虫并触发开心动画 */
+    boolean washInCauldron(ServerLevel level, BlockPos pos) {
+        BlockState water = level.getBlockState(pos);
+        if (!water.is(Blocks.WATER_CAULDRON) || MaggotAccidents.hotWater(level, pos)) return false;
+        if (getCleanliness() < 100 || getSoot() != MaggotAccidents.CLEAN) {
+            washClean(level, getOwner() instanceof Player p ? p : null);
+            int amount = water.getValue(LayeredCauldronBlock.LEVEL);
+            level.setBlockAndUpdate(pos, amount > 1 ? water.setValue(LayeredCauldronBlock.LEVEL, amount - 1)
+                    : Blocks.CAULDRON.defaultBlockState());
+        }
+        return true;
+    }
+
     public void washClean(ServerLevel level, @Nullable Player washer) {
+        setSoot(MaggotAccidents.CLEAN);
         setCleanliness(100);
         playTransientPose(MaggotPoseState.HAPPY, 44);
         addTailImpulse(0.4f);
@@ -2776,7 +2696,11 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         level.sendParticles(ParticleTypes.HEART, getX(), getY() + 1.05, getZ(), 5, 0.3, 0.2, 0.3, 0.02);
     }
 
-    // ===== 贴贴槽位管理（支持 4 只同身叠叠乐！） =====
+    // 玩家可自由换位，限制的是同时贴身数量，不限制僵尸上的战斗槽位。
+    public boolean canClingToPlayer(ServerLevel level, Player player) {
+        return (isClinging() && getClingHostId() == player.getId())
+                || getClingingMaggotsOn(level, player).size() < JRConfig.maggotClingLimit();
+    }
 
     public void cycleClingOnOwner(ServerLevel level, Player owner) {
         if (isClinging()) {
@@ -2799,7 +2723,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             int free = findFirstFreeClingSlot(level, owner);
             if (free == CLING_NONE) {
                 if (owner instanceof ServerPlayer sp) {
-                    sp.sendOverlayMessage(Component.literal("§e身上已经挂满 4 只蛆娘了。"));
+                    sp.sendOverlayMessage(Component.translatable("justarod.maggot.cling.full", JRConfig.maggotClingLimit()));
                 }
                 return;
             }
@@ -2809,6 +2733,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     public boolean attachToHost(LivingEntity host, int slot) {
         if (host == null || !host.isAlive() || slot == CLING_NONE) return false;
+        if (host instanceof Player player && level() instanceof ServerLevel serverLevel
+                && !canClingToPlayer(serverLevel, player)) return false;
         boolean climbedOntoHead = host instanceof Player && slot == CLING_HEAD
                 && (getClingSlot() != CLING_HEAD || getClingHostId() != host.getId());
         this.manualPoseHold = false;
@@ -2834,9 +2760,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     public void detachFromHost(boolean gentleHop) {
         Entity hostEnt = level().getEntity(getClingHostId());
-        if (level() instanceof ServerLevel sl) {
-            clearHeadlessVisionIfSent(sl);
-        }
         if (getFeedingSurface() == FEED_WOUND) {
             setFeedingSurface(FEED_NONE);
         }
@@ -2873,6 +2796,9 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         boolean[] occupied = new boolean[6];
         List<MaggotEntity> clinging = level.getEntitiesOfClass(MaggotEntity.class, host.getBoundingBox().inflate(4.0),
                 m -> m.isAlive() && m.isClinging() && m.getClingHostId() == host.getId());
+        if (host instanceof Player && currentSlot == CLING_NONE && clinging.size() >= JRConfig.maggotClingLimit()) {
+            return CLING_NONE;
+        }
         for (MaggotEntity m : clinging) {
             int s = m.getClingSlot();
             if (s >= 1 && s < occupied.length) occupied[s] = true;
@@ -2908,13 +2834,12 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         double rightZ = -Math.sin(rad);
 
         double h = host.getBbHeight();
-        boolean headless = host instanceof Player p && DisassemblyState.of(p).missing(BodyPart.HEAD);
 
         return switch (slot) {
             case CLING_HEAD -> {
                 boolean onZombie = host instanceof Zombie;
-                double yOff = onZombie ? (h + 0.01) : (headless ? (h - 0.52) : (h + 0.01));
-                double fwd = onZombie ? 0.06 : (headless ? 0.02 : 0.10);
+                double yOff = h + 0.01;
+                double fwd = onZombie ? 0.06 : 0.10;
                 yield new ClingTransform(hx + fwdX * fwd, hy + yOff, hz + fwdZ * fwd, headYaw);
             }
             case CLING_BACK -> {
@@ -3053,6 +2978,9 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     @Override
     public boolean isInvulnerableTo(ServerLevel level, DamageSource source) {
+        // Vanilla applies contact damage before the server can launch her.
+        if (JRConfig.allowCookwareAccidents() && source.is(net.minecraft.world.damagesource.DamageTypes.CAMPFIRE)) return true;
+        if (accidents.inFlight() && source.is(net.minecraft.world.damagesource.DamageTypes.FALL)) return true;
         if (isBeingCooked()) {
             if (source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE)
                     || source.is(net.minecraft.world.damagesource.DamageTypes.IN_WALL)
@@ -3154,7 +3082,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 || stack.is(Items.APPLE)
                 || stack.is(Items.BREAD)
                 || stack.is(Items.CHORUS_FRUIT)
-                || stack.is(JRItems.Companion.getMAGGOT_NUTRIENT_GEL());
+                || stack.is(JRItems.MAGGOT_NUTRIENT_GEL);
     }
 
     public static boolean isGarbageFood(ItemStack stack) {
@@ -3169,8 +3097,8 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     }
 
     public static boolean isDewormer(ItemStack stack) {
-        return stack.is(JRItems.Companion.getALBENDAZOLE())
-                || stack.is(JRItems.Companion.getPAGODA_CANDY());
+        return stack.is(JRItems.ALBENDAZOLE)
+                || stack.is(JRItems.PAGODA_CANDY);
     }
 
     public static boolean isBackpackOpenItem(ItemStack stack) {
@@ -3304,17 +3232,40 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     }
 
     public boolean isMovementLocked() {
-        return getPoseState().locksLocomotion() || rollTicks > 0 || pupateTicks > 0 || liquefyTicks > 0 || squashedTicks > 0 || isBeingCooked();
+        return accidents.busy() || getPoseState().locksLocomotion() || rollTicks > 0 || pupateTicks > 0 || liquefyTicks > 0 || squashedTicks > 0 || isBeingCooked();
     }
 
     public int getMoodState() { return entityData.get(DATA_MOOD); }
     public void setMoodState(int mood) { entityData.set(DATA_MOOD, Mth.clamp(mood, 0, MOOD_COOKING_ONSEN)); }
 
     // ===== 活体烹煮状态访问器 =====
+    void prepareForCookware() {
+        manualPoseHold = manualMoodHold = perchedOnCake = false;
+        transientTimer = stumbleStage = rollTicks = 0;
+        rollVelocity = Vec3.ZERO;
+        setMoodState(MOOD_NORMAL);
+        setOrderedToSit(false);
+        getNavigation().stop();
+    }
+
+    public int getSoot() { return entityData.get(DATA_SOOT); }
+
+    public void setSoot(int soot) {
+        entityData.set(DATA_SOOT, Mth.clamp(soot, MaggotAccidents.CLEAN, MaggotAccidents.SOUL));
+        entityData.set(DATA_SOOT_REACTION, -1L);
+    }
+
+    void startSootReaction() { entityData.set(DATA_SOOT_REACTION, level().getGameTime()); }
+
+    public float sootReactionTime(float partialTick) {
+        long start = entityData.get(DATA_SOOT_REACTION);
+        return start < 0 ? -1 : level().getGameTime() - start + partialTick;
+    }
+
     public int getCookMode() { return entityData.get(DATA_COOK_MODE); }
     public boolean isBeingCooked() { return getCookMode() != COOK_MODE_NONE; }
     public int getCookProgress() { return entityData.get(DATA_COOK_PROGRESS); }
-    public void setCookModeInternal(int mode) { entityData.set(DATA_COOK_MODE, Mth.clamp(mode, COOK_MODE_NONE, COOK_MODE_ONSEN)); }
+    public void setCookModeInternal(int mode) { entityData.set(DATA_COOK_MODE, Mth.clamp(mode, COOK_MODE_NONE, COOK_MODE_ESCAPE)); }
     public void setCookProgressInternal(int progress) { entityData.set(DATA_COOK_PROGRESS, Mth.clamp(progress, 0, 100)); }
     @Nullable public BlockPos getCookingPotPos() { return cookingPotPos; }
     public void setCookingPotPos(@Nullable BlockPos pos) { this.cookingPotPos = pos; }
@@ -3398,7 +3349,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     public boolean isClinging() { return getClingSlot() != CLING_NONE && getClingHostId() >= 0; }
 
     public int getFeedingSurface() { return entityData.get(DATA_FEEDING_SURFACE); }
-    public void setFeedingSurface(int surface) { entityData.set(DATA_FEEDING_SURFACE, Mth.clamp(surface, FEED_NONE, FEED_PART)); }
+    public void setFeedingSurface(int surface) { entityData.set(DATA_FEEDING_SURFACE, Mth.clamp(surface, FEED_NONE, FEED_WOUND)); }
     public boolean isPerchedOnCake() { return perchedOnCake && getFeedingSurface() == FEED_CAKE; }
 
     public float getVisualScale() { return entityData.get(DATA_VISUAL_SCALE); }
@@ -3410,82 +3361,12 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     // ===== 存档读写 (MC 26.1.2 ValueInput/ValueOutput) =====
 
-    /**
-     * 反应堆集群值班期间的极轻量服务端 Tick：
-     * 跳过地面社交、刨土、猫吓唬、肉垫玩家扫描、保龄球、厨具扫描与个体粒子风暴，仅保留必要计时衰减与野生抗毒。
-     */
-    private void tickReactorDutyLite(ServerLevel serverLevel) {
-        if (transientTimer > 0 && !manualPoseHold) {
-            transientTimer--;
-            if (transientTimer == 0) {
-                setPoseState(MaggotPoseState.NORMAL);
-            }
-        }
-        if (moodTimer > 0 && !manualMoodHold) {
-            moodTimer--;
-            if (moodTimer == 0 && getMoodState() != MOOD_NORMAL) {
-                setMoodState(MOOD_NORMAL);
-            }
-        }
-        if (stomachContentTicks > 0) {
-            stomachContentTicks--;
-            if (stomachContentTicks == 0 && getStomachContent() != STOMACH_EMPTY) {
-                entityData.set(DATA_STOMACH_CONTENT, STOMACH_EMPTY);
-            }
-        }
-        if (flavorTicks > 0) {
-            flavorTicks--;
-            if (flavorTicks == 0 && getFlavorType() != FLAVOR_NONE) {
-                setFlavorType(FLAVOR_NONE);
-            }
-        }
-        if (hyperBloatTicks > 0) {
-            hyperBloatTicks--;
-            if (hyperBloatTicks == 0 && isHyperBloated()) {
-                entityData.set(DATA_HYPER_BLOAT, false);
-            }
-        }
-        if (isWild() && ((tickCount + getId()) % 20 == 0)) {
-            if (hasEffect(MobEffects.POISON)) removeEffect(MobEffects.POISON);
-            if (hasEffect(MobEffects.WITHER)) removeEffect(MobEffects.WITHER);
-            if (hasEffect(MobEffects.HUNGER)) removeEffect(MobEffects.HUNGER);
-        }
-    }
-
-    /** 正在多方块蛆团温差反应堆内发电值班时返回 true，期间禁止向主人传送、禁止刷消失、并启用 TPS/FPS 轻量化路径。 */
-    public boolean isOnReactorDuty() {
-        return level().isClientSide() ? entityData.get(DATA_REACTOR_DUTY) : (reactorDutyTicks > 0);
-    }
-
-    public void markReactorDuty(int ticks) {
-        this.reactorDutyTicks = Math.max(this.reactorDutyTicks, ticks);
-        if (!level().isClientSide() && this.reactorDutyTicks > 0 && !entityData.get(DATA_REACTOR_DUTY)) {
-            entityData.set(DATA_REACTOR_DUTY, true);
-        }
-    }
-
-    @Override
-    protected void pushEntities() {
-        // 反应堆内数十只蛆娘紧挨在一起，跳过 O(N²) 实体互推避免 TPS 骤降与速度同步包风暴
-        if (isOnReactorDuty()) return;
-        super.pushEntities();
-    }
-
-    @Override
-    public boolean shouldTryTeleportToOwner() {
-        return !isOnReactorDuty() && super.shouldTryTeleportToOwner();
-    }
-
-    @Override
-    public boolean removeWhenFarAway(double distanceToClosestPlayer) {
-        return !isOnReactorDuty() && super.removeWhenFarAway(distanceToClosestPlayer);
-    }
-
     @Override
     protected void addAdditionalSaveData(ValueOutput out) {
         super.addAdditionalSaveData(out);
+        accidents.save(out);
         out.putInt("MaggotVariant", getVariant());
-        out.putInt("MaggotPose", isClinging() ? MaggotPoseState.NORMAL.id() : getPoseState().id());
+        out.putInt("MaggotPose", isClinging() || accidents.busy() ? MaggotPoseState.NORMAL.id() : getPoseState().id());
         out.putInt("MaggotHunger", getHunger());
         out.putInt("MaggotTrust", getTrust());
         out.putInt("MaggotCleanliness", getCleanliness());
@@ -3501,9 +3382,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         out.putInt("MaggotCookMode", getCookMode());
         out.putInt("MaggotCookTicks", cookingTicks);
         out.putInt("MaggotCookDuration", cookingDuration);
-        if (reactorDutyTicks > 0) {
-            out.putInt("MaggotReactorDutyTicks", reactorDutyTicks);
-        }
         if (cookingPotPos != null) {
             out.putInt("MaggotCookX", cookingPotPos.getX());
             out.putInt("MaggotCookY", cookingPotPos.getY());
@@ -3539,8 +3417,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         int savedCookMode = in.getIntOr("MaggotCookMode", COOK_MODE_NONE);
         setCookModeInternal(savedCookMode);
         cookingTicks = Math.max(0, in.getIntOr("MaggotCookTicks", 0));
-        reactorDutyTicks = Math.max(0, in.getIntOr("MaggotReactorDutyTicks", 0));
-        entityData.set(DATA_REACTOR_DUTY, reactorDutyTicks > 0);
         cookingDuration = Math.max(40, in.getIntOr("MaggotCookDuration", 220));
         if (savedCookMode != COOK_MODE_NONE) {
             cookingPotPos = new BlockPos(
@@ -3549,7 +3425,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                     in.getIntOr("MaggotCookZ", blockPosition().getZ())
             );
             setCookProgressInternal((cookingTicks * 100) / Math.max(1, cookingDuration));
-            setMoodState(savedCookMode == COOK_MODE_ONSEN && getCookProgress() >= 25
+            setMoodState(savedCookMode == COOK_MODE_ONSEN || (savedCookMode != COOK_MODE_ESCAPE && !JRConfig.isMaggotCookingEnabled())
                     ? MOOD_COOKING_ONSEN : MOOD_COOKING_STRUGGLE);
         } else {
             cookingPotPos = null;
@@ -3569,6 +3445,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
                 if (!s.isEmpty()) cookingSeasonings.add(s);
             }
         }
+        accidents.load(in);
         this.backpack.load(in);
     }
 
@@ -3819,7 +3696,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (!maggot.isWild() || maggot.isTame() || maggot.isClinging()
-                    || maggot.isMovementLocked() || maggot.isOnReactorDuty()) return false;
+                    || maggot.isMovementLocked()) return false;
             if (maggot.startledCooldown > 0 || maggot.getTrust() >= 70) return false;
             Player p = maggot.level().getNearestPlayer(maggot, 4.5);
             if (p == null || p.isCreative() || p.isSpectator() || p.isCrouching() || p.isShiftKeyDown()) return false;
@@ -3861,7 +3738,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (maggot.isClinging() || maggot.isMovementLocked()
-                    || maggot.isOrderedToSit() || maggot.isOnReactorDuty()) return false;
+                    || maggot.isOrderedToSit()) return false;
             if (++scanCooldown < 15) return false;
             scanCooldown = 0;
             List<ItemEntity> items = maggot.level().getEntitiesOfClass(ItemEntity.class, maggot.getBoundingBox().inflate(7.0),
@@ -3993,7 +3870,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (maggot.isClinging() || maggot.isOrderedToSit()
-                    || maggot.isMovementLocked() || maggot.pupateTicks > 0 || maggot.isOnReactorDuty()) {
+                    || maggot.isMovementLocked() || maggot.pupateTicks > 0) {
                 return false;
             }
             if (!(maggot.level() instanceof ServerLevel sl)) return false;
@@ -4150,151 +4027,6 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         }
     }
 
-    /** 联动身体拆卸：蛆娘会被丢在地上的断手/断脚/断头吸引，盘成枕头护食死盯！（跳过墙后/高处不可达断肢） */
-    private static final class DetachedPartSnuggleGoal extends Goal {
-        private final MaggotEntity maggot;
-        private final ApproachWatchdog watchdog = new ApproachWatchdog();
-        @Nullable
-        private DetachedPartEntity targetPart;
-        @Nullable
-        private Path initialPath;
-        private int scanTicker = 0;
-
-        private DetachedPartSnuggleGoal(MaggotEntity maggot) {
-            this.maggot = maggot;
-            this.setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
-        }
-
-        @Override
-        public boolean canUse() {
-            if (maggot.partBribeSuppressTicks > 0 || maggot.isClinging()
-                    || maggot.isMovementLocked() || maggot.isOrderedToSit() || maggot.isOnReactorDuty()) return false;
-            if (!maggot.isWild() && maggot.getHunger() >= 70) return false;
-            if (++scanTicker < 45) return false;
-            scanTicker = 0;
-            List<DetachedPartEntity> parts = maggot.level().getEntitiesOfClass(DetachedPartEntity.class,
-                    maggot.getBoundingBox().inflate(8.0),
-                    e -> e.isAlive() && !maggot.isEntityUnreachable(e));
-            if (parts.isEmpty()) return false;
-            parts.sort(Comparator.comparingDouble(maggot::distanceToSqr));
-            int checked = 0;
-            for (DetachedPartEntity candidate : parts) {
-                if (++checked > 4) break;
-                if (maggot.isEntityDirectlyReachable(candidate, 1.15, 1.2)) {
-                    this.targetPart = candidate;
-                    this.initialPath = null;
-                    return true;
-                }
-                if (!maggot.canEvaluateGroundPath()) continue;
-                Path path = maggot.createReachablePathToEntity(candidate, 1.6, 1.2);
-                if (path != null) {
-                    this.targetPart = candidate;
-                    this.initialPath = path;
-                    return true;
-                }
-                maggot.markEntityUnreachable(candidate, 180);
-            }
-            return false;
-        }
-
-        @Override
-        public void start() {
-            if (targetPart != null) {
-                watchdog.reset(maggot.position(), maggot.distanceToSqr(targetPart), initialPath != null ? 12 : 0);
-                if (initialPath != null) {
-                    maggot.getNavigation().moveTo(initialPath, 0.92);
-                    initialPath = null;
-                }
-            }
-        }
-
-        @Override
-        public boolean canContinueToUse() {
-            return targetPart != null && targetPart.isAlive() && !maggot.isEntityUnreachable(targetPart)
-                    && maggot.partBribeSuppressTicks <= 0
-                    && !maggot.isClinging() && !maggot.isMovementLocked() && !maggot.isOrderedToSit()
-                    && maggot.distanceToSqr(targetPart) <= 81.0;
-        }
-
-        @Override
-        public void stop() {
-            maggot.getNavigation().stop();
-            if (maggot.getFeedingSurface() == FEED_PART) {
-                maggot.setFeedingSurface(FEED_NONE);
-            }
-            if (maggot.getPoseState() == MaggotPoseState.CRAWL && !maggot.manualPoseHold) {
-                maggot.setPoseState(MaggotPoseState.NORMAL);
-            }
-            targetPart = null;
-            initialPath = null;
-        }
-
-        @Override
-        public void tick() {
-            if (targetPart == null) return;
-            double distSq = maggot.distanceToSqr(targetPart);
-            boolean reached = distSq <= 1.35 && Math.abs(targetPart.getY() - maggot.getY()) <= 1.2
-                    && maggot.hasDirectSightTo(targetPart.getBoundingBox().getCenter());
-            if (!reached) {
-                if (maggot.getFeedingSurface() == FEED_PART) {
-                    maggot.setFeedingSurface(FEED_NONE);
-                }
-                maggot.getLookControl().setLookAt(targetPart, 30.0f, 30.0f);
-                if (watchdog.tickAndIsStuck(maggot, distSq, 120, 35)) {
-                    maggot.markEntityUnreachable(targetPart, 300);
-                    targetPart = null;
-                    maggot.getNavigation().stop();
-                    return;
-                }
-                if (watchdog.shouldRepath(12) && maggot.canEvaluateGroundPath()) {
-                    Path p = maggot.createReachablePathToEntity(targetPart, 1.6, 1.2);
-                    if (p != null) {
-                        maggot.getNavigation().moveTo(p, 0.92);
-                    } else {
-                        maggot.markEntityUnreachable(targetPart, 260);
-                        targetPart = null;
-                        maggot.getNavigation().stop();
-                    }
-                }
-            } else {
-                maggot.getNavigation().stop();
-                maggot.setPoseState(MaggotPoseState.CRAWL);
-                maggot.setFeedingSurface(FEED_PART);
-                maggot.playTransientMood(MOOD_FEAST, 25);
-                // 断肢“湿润防腐舔舐”：趴在断肢上方俯身轻刮断面，并附带微弱暗红/粉白酶液粒子
-                if (++maggot.partLickTicks >= 45 && maggot.level() instanceof ServerLevel sl) {
-                    maggot.partLickTicks = 0;
-                    maggot.setStomachContent(STOMACH_FLESH_RED, 200);
-                    sl.playSound(null, maggot.blockPosition(), JRSounds.MAGGOT_HOOK_SCRAPE, SoundSource.NEUTRAL, 0.55f, 1.32f);
-                    sl.sendParticles(FLESH_RED_DUST, targetPart.getX(), targetPart.getY() + 0.25, targetPart.getZ(), 4, 0.18, 0.12, 0.18, 0.01);
-                    sl.sendParticles(PINK_DUST, targetPart.getX(), targetPart.getY() + 0.25, targetPart.getZ(), 5, 0.18, 0.12, 0.18, 0.01);
-                    ServerPlayer partOwner = targetPart.owner();
-                    if (partOwner != null && partOwner.distanceToSqr(targetPart) <= 49.0) {
-                        partOwner.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, false));
-                    }
-                }
-                Player nearby = maggot.level().getNearestPlayer(maggot, 3.6);
-                if (nearby != null && !isLikedTreat(nearby.getMainHandItem())) {
-                    maggot.playTransientMood(MOOD_CREEPY_STARE, 25);
-                    maggot.getLookControl().setLookAt(nearby, 30.0f, 30.0f);
-                    if (maggot.partGuardCooldown <= 0 && maggot.level() instanceof ServerLevel sl) {
-                        maggot.partGuardCooldown = 260;
-                        Vec3 away = targetPart.position().subtract(nearby.position()).multiply(1, 0, 1);
-                        if (away.lengthSqr() > 0.01 && targetPart.mode() == DetachedPartEntity.IDLE) {
-                            targetPart.setDeltaMovement(away.normalize().scale(0.24).add(0, 0.16, 0));
-                        }
-                        sl.playSound(null, maggot.blockPosition(), JRSounds.MAGGOT_HOOK_SCRAPE, SoundSource.NEUTRAL, 0.65f, 1.15f);
-                        if (nearby instanceof ServerPlayer sp) {
-                            sp.sendOverlayMessage(Component.literal("§7「已经冷掉了……不能先让我尝一小口吗？」"));
-                        }
-                    }
-                } else {
-                    maggot.getLookControl().setLookAt(targetPart, 30.0f, 30.0f);
-                }
-            }
-        }
-    }
-
     /** 蛋糕加菜 AI：饿了/嘴馋的蛆娘发现可达蛋糕方块会直接爬上去趴在奶油表面埋头啃食（跳过墙后/高架上的不可达蛋糕） */
     private static final class CakeFeastGoal extends Goal {
         private final MaggotEntity maggot;
@@ -4319,7 +4051,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (maggot.isClinging() || maggot.isOrderedToSit()
-                    || maggot.isMovementLocked() || maggot.isOnReactorDuty() || maggot.getHunger() >= 95) {
+                    || maggot.isMovementLocked() || maggot.getHunger() >= 95) {
                 return false;
             }
             if (++scanTicker < 10) return false;
@@ -4515,7 +4247,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (maggot.burrowCooldown > 0 || maggot.isClinging()
-                    || maggot.isOrderedToSit() || maggot.isMovementLocked() || maggot.isOnReactorDuty()) {
+                    || maggot.isOrderedToSit() || maggot.isMovementLocked()) {
                 return false;
             }
             if (++scanTicker < 65) return false;
@@ -4650,7 +4382,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
         @Override
         public boolean canUse() {
             if (maggot.huddleCooldown > 0 || maggot.isClinging()
-                    || maggot.isOrderedToSit() || maggot.isMovementLocked() || maggot.isOnReactorDuty()) {
+                    || maggot.isOrderedToSit() || maggot.isMovementLocked()) {
                 return false;
             }
             if (++scanTicker < 50) return false;

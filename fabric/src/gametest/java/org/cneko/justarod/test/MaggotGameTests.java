@@ -19,11 +19,15 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.block.JRBlocks;
-import org.cneko.justarod.disassembly.BodyPart;
-import org.cneko.justarod.disassembly.DisassemblyState;
+import org.cneko.justarod.config.JRConfig;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.CreativeModeTabs;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.maggot.LiveMaggotBowlItem;
+import org.cneko.justarod.maggot.MaggotAccidents;
 import org.cneko.justarod.maggot.MaggotBackpackContainer;
 import org.cneko.justarod.maggot.MaggotCookingController;
 import org.cneko.justarod.maggot.MaggotCookingPotBlockEntity;
@@ -34,21 +38,8 @@ import org.cneko.justarod.maggot.MaggotEntity;
 import org.cneko.justarod.maggot.MaggotFeastPlatterBlock;
 import org.cneko.justarod.maggot.MaggotIncubatorBlock;
 import org.cneko.justarod.maggot.MaggotIncubatorBlockEntity;
-import org.cneko.justarod.maggot.MaggotEnergyCellBlock;
-import org.cneko.justarod.maggot.MaggotEnergyCellBlockEntity;
-import org.cneko.justarod.maggot.MaggotEnergyCellBlockItem;
-import org.cneko.justarod.maggot.MaggotEnergyCellMenu;
 import org.cneko.justarod.maggot.MaggotPoseState;
-import org.cneko.justarod.maggot.MaggotReactorPortBlock;
-import org.cneko.justarod.maggot.MaggotReactorPortBlockEntity;
 import org.cneko.justarod.maggot.MaggotSwarmJarItem;
-import org.cneko.justarod.maggot.MaggotThermoReactorBlock;
-import org.cneko.justarod.maggot.MaggotThermoReactorBlockEntity;
-import org.cneko.justarod.item.electric.ElectricRodItem;
-import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
-import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
-import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
-import team.reborn.energy.api.EnergyStorage;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import org.cneko.justarod.effect.JREffects;
@@ -149,7 +140,7 @@ public class MaggotGameTests {
         h.assertTrue(wild.getCleanliness() == 100 && !wild.hasActiveFlies(), "Washing clears dirt and hides flies");
 
         // 戴上粉红蝴蝶结铃铛 -> 换装为人工粉白蛆娘并切换动画命名空间
-        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(JRItems.Companion.getMAGGOT_BEAUTY_BOW(), 1));
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(JRItems.MAGGOT_BEAUTY_BOW, 1));
         wild.mobInteract(player, InteractionHand.MAIN_HAND);
         h.assertTrue(!wild.isWild(), "Beauty bow transforms washed wild maggot to artificial look");
         h.assertTrue(wild.resolveActiveAnimationName(false).startsWith("animation.maggot."),
@@ -158,7 +149,7 @@ public class MaggotGameTests {
     }
 
     @GameTest(maxTicks = 80)
-    public void fourSlotClingHeadlessOffsetMedicalDebridementAndGarbageDigestWork(GameTestHelper h) {
+    public void clingCapMedicalDebridementAndGarbageDigestWork(GameTestHelper h) {
         ServerPlayer player = survivalPlayer(h, 4.5, 4.5);
 
         MaggotEntity[] maggots = new MaggotEntity[4];
@@ -176,17 +167,16 @@ public class MaggotGameTests {
 
         h.assertTrue(maggots[0].getClingSlot() == MaggotEntity.CLING_HEAD, "1st maggot clings to head");
         h.assertTrue(maggots[1].getClingSlot() == MaggotEntity.CLING_BACK, "2nd maggot clings to back");
-        h.assertTrue(maggots[2].getClingSlot() == MaggotEntity.CLING_LEFT_THIGH, "3rd maggot clings to left thigh");
-        h.assertTrue(maggots[3].getClingSlot() == MaggotEntity.CLING_RIGHT_THIGH, "4th maggot clings to right thigh");
+        h.assertTrue(!maggots[2].isClinging() && !maggots[3].isClinging(), "The default cap blocks a third and fourth maggot");
         h.assertTrue(MaggotEntity.findFirstFreeClingSlot(h.getLevel(), player) == MaggotEntity.CLING_NONE,
-                "All 4 cling slots occupied");
-
-        // 联动身体拆卸：无头状态时头顶蛆娘位置明显下沉坐到脖子上
-        double normalHeadY = maggots[0].computeClingTransform(player, 1.0f).y();
-        DisassemblyState.of(player).detached.put(BodyPart.HEAD, UUID.randomUUID());
-        double headlessY = maggots[0].computeClingTransform(player, 1.0f).y();
-        DisassemblyState.of(player).detached.remove(BodyPart.HEAD);
-        h.assertTrue(headlessY < normalHeadY - 0.35, "Head cling lowers onto neck when player head is detached");
+                "No free slots above the player cap");
+        h.assertTrue(!maggots[2].attachToHost(player, MaggotEntity.CLING_WOUND), "Wound attachments also respect the cap");
+        h.assertTrue(maggots[0].attachToHost(player, MaggotEntity.CLING_LEFT_THIGH)
+                && maggots[0].attachToHost(player, MaggotEntity.CLING_HEAD), "Already attached pets can change slots");
+        maggots[0].detachFromHost(false);
+        h.assertTrue(maggots[2].attachToHost(player, MaggotEntity.CLING_RIGHT_THIGH), "A freed slot can be reused");
+        maggots[2].detachFromHost(false);
+        maggots[0].attachToHost(player, MaggotEntity.CLING_HEAD);
 
         // 无菌医用清创疗法：舔掉中毒效果并恢复生命
         player.addEffect(new MobEffectInstance(MobEffects.POISON, 200, 0));
@@ -200,8 +190,8 @@ public class MaggotGameTests {
         maggots[1].tickAutoGarbageDigester(h.getLevel(), player);
         maggots[1].tickAutoGarbageDigester(h.getLevel(), player);
         maggots[1].tickAutoGarbageDigester(h.getLevel(), player);
-        boolean produced = maggots[1].countBackpackItem(JRItems.Companion.getMAGGOT_NUTRIENT_GEL()) > 0
-                || maggots[1].countBackpackItem(JRItems.Companion.getMAGGOT_SILK()) > 0;
+        boolean produced = maggots[1].countBackpackItem(JRItems.MAGGOT_NUTRIENT_GEL) > 0
+                || maggots[1].countBackpackItem(JRItems.MAGGOT_SILK) > 0;
         h.assertTrue(produced, "Back-clinging maggot digests rotten flesh into her small backpack");
         h.succeed();
     }
@@ -565,11 +555,11 @@ public class MaggotGameTests {
         h.runAfterDelay(78, () -> {
             h.assertTrue(player.getHealth() > 12.0f, "Delayed heal restores owner health above initial");
             h.assertTrue(!maggot.isHyperBloated(), "Hyper-bloat finishes");
-            h.assertTrue(maggot.countBackpackItem(JRItems.Companion.getMAGGOT_EGG()) > 0,
+            h.assertTrue(maggot.countBackpackItem(JRItems.MAGGOT_EGG) > 0,
                     "Post-bloat digestion stores laid maggot egg into small backpack");
             var groundEggs = h.getLevel().getEntitiesOfClass(ItemEntity.class,
                     maggot.getBoundingBox().inflate(4.0),
-                    it -> it.getItem().is(JRItems.Companion.getMAGGOT_EGG()));
+                    it -> it.getItem().is(JRItems.MAGGOT_EGG));
             h.assertTrue(groundEggs.isEmpty(), "Laid maggot egg does not litter ground when backpack has space");
             h.succeed();
         });
@@ -595,7 +585,7 @@ public class MaggotGameTests {
         h.assertTrue(!maggot.isLiquefying() && maggot.getMoodState() == MaggotEntity.MOOD_NORMAL,
                 "Empty-hand interaction peels open pupal shell and rescues maggot");
         h.assertTrue(maggot.getTrust() >= 90, "Rescuing from liquefaction deepens trust");
-        h.assertTrue(maggot.countBackpackItem(JRItems.Companion.getMAGGOT_SILK()) >= 2,
+        h.assertTrue(maggot.countBackpackItem(JRItems.MAGGOT_SILK) >= 2,
                 "Peeling pupal shell stores maggot silk cleanly in small backpack");
 
         // 2. 创口寄居清创会话 + 胃内容物可视化状态
@@ -607,17 +597,7 @@ public class MaggotGameTests {
                 "Debridement sets translucent tail stomach content to STOMACH_FLESH_RED");
         float hpAfterInitial = player.getHealth();
 
-        // 3. 尸体裂殖涌出：2 只迷你野生幼体钻出并进入诡异歪头凝视
-        int brood = MaggotEcologyController.spawnCorpseBrood(h.getLevel(), h.absoluteVec(new Vec3(6.5, 2.0, 4.5)));
-        h.assertTrue(brood == 2, "Corpse brood spawns 2 miniature wild maggotlings");
-        List<MaggotEntity> babies = h.getLevel().getEntitiesOfClass(MaggotEntity.class,
-                maggot.getBoundingBox().inflate(10.0),
-                m -> m != maggot && m.isWild() && m.getVisualScale() < 0.7f);
-        h.assertTrue(babies.size() == 2, "Miniature wild maggotlings have reduced scale");
-        h.assertTrue(babies.getFirst().getMoodState() == MaggotEntity.MOOD_CREEPY_STARE,
-                "Brood maggotlings immediately snap into MOOD_CREEPY_STARE");
-
-        // 4. 死亡点守尸 -> 主人回到附近触发重逢演出并清理守尸状态
+        // 3. 主人返回死亡点后结束守候
         maggot.beginOwnerDeathVigil(player.blockPosition());
         h.assertTrue(maggot.isOnDeathVigil(), "Owner death activates quiet vigil");
 
@@ -693,8 +673,8 @@ public class MaggotGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 4));
         maggot.mobInteract(player, InteractionHand.MAIN_HAND);
         maggot.mobInteract(player, InteractionHand.MAIN_HAND);
-        int storedRewards = maggot.countBackpackItem(JRItems.Companion.getMAGGOT_NUTRIENT_GEL())
-                + maggot.countBackpackItem(JRItems.Companion.getMAGGOT_SILK());
+        int storedRewards = maggot.countBackpackItem(JRItems.MAGGOT_NUTRIENT_GEL)
+                + maggot.countBackpackItem(JRItems.MAGGOT_SILK);
         h.assertTrue(storedRewards >= 1, "Feeding garbage stores digestion output in maggot backpack");
         List<ItemEntity> groundBefore = h.getLevel().getEntitiesOfClass(ItemEntity.class,
                 maggot.getBoundingBox().inflate(4.0));
@@ -823,57 +803,103 @@ public class MaggotGameTests {
         m1.setPos(potPos.getX() + 0.5, potPos.getY() + 0.4, potPos.getZ() + 0.5);
         h.getLevel().addFreshEntity(m1);
 
-        h.assertTrue(MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player),
-                "Live maggot enters heated cooking pot");
-        h.assertTrue(m1.isBeingCooked() && m1.getMoodState() == MaggotEntity.MOOD_COOKING_STRUGGLE,
-                "Live maggot enters shivering & struggling cooking mood");
-
-        // 2. 空手右键可紧急捞出营救
-        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-        m1.mobInteract(player, InteractionHand.MAIN_HAND);
-        h.assertTrue(!m1.isBeingCooked() && m1.isAlive(), "Empty-hand interact rescues live maggot from pot");
-
-        // 3. 重新下锅并加速煮到 100% -> 锅内产出保留宠名与高星级的定制浓汤
-        m1.setCookingEscapeCooldown(0);
-        h.assertTrue(MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player),
-                "Maggot re-enters pot");
-        m1.setCookingTicks(m1.getCookingDuration() - 1);
-        MaggotCookingController.tickCookingMaggot(h.getLevel(), m1);
-        h.assertTrue(m1.isRemoved(), "Finished cooking consumes live entity into dish");
         MaggotCookingPotBlockEntity potBe = (MaggotCookingPotBlockEntity) h.getLevel().getBlockEntity(potPos);
-        h.assertTrue(potBe != null && !potBe.getFinishedDish().isEmpty(), "Pot stores finished dish");
-        ItemStack dish = potBe.takeFinishedDish();
-        h.assertTrue(dish.is(JRItems.Companion.getMAGGOT_SIMMER_SOUP()), "Produces simmered maggot soup");
-        h.assertTrue(dish.getHoverName().getString().contains("小粉"), "Dish preserves pet custom name");
-        h.assertTrue(MaggotDishItem.getStarRating(dish) >= 4, "Clean honey-flavored artificial maggot earns high stars");
+        if (JRConfig.isMaggotCookingEnabled()) {
+            h.assertTrue(MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player),
+                    "Live maggot enters heated cooking pot");
+            h.assertTrue(m1.isBeingCooked() && m1.getMoodState() == MaggotEntity.MOOD_COOKING_STRUGGLE,
+                    "Live maggot enters shivering & struggling cooking mood");
+
+            // 2. 空手右键可紧急捞出营救
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            m1.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(!m1.isBeingCooked() && m1.isAlive(), "Empty-hand interact rescues live maggot from pot");
+
+            // 3. 重新下锅并加速煮到 100% -> 锅内产出保留宠名与高星级的定制浓汤
+            m1.setCookingEscapeCooldown(0);
+            h.assertTrue(MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player),
+                    "Maggot re-enters pot");
+            m1.setCookingTicks(m1.getCookingDuration() - 1);
+            MaggotCookingController.tickCookingMaggot(h.getLevel(), m1);
+            h.assertTrue(m1.isRemoved(), "Finished cooking consumes live entity into dish");
+            h.assertTrue(potBe != null && !potBe.getFinishedDish().isEmpty(), "Pot stores finished dish");
+            ItemStack dish = potBe.takeFinishedDish();
+            h.assertTrue(dish.is(JRItems.MAGGOT_SIMMER_SOUP), "Produces simmered maggot soup");
+            h.assertTrue(dish.getHoverName().getString().contains("小粉"), "Dish preserves pet custom name");
+            h.assertTrue(MaggotDishItem.getStarRating(dish) >= 4, "Clean honey-flavored artificial maggot earns high stars");
+        } else {
+            h.assertTrue(!MaggotCookingController.tryCaptureNearbyHotCookware(h.getLevel(), m1), "No automatic capture");
+            h.assertTrue(!MaggotCookingController.tryStartCooking(h.getLevel(), m1, firePos, player), "Campfire blocked");
+            h.assertTrue(!MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player), "Empty pot blocked");
+            h.assertTrue(!m1.isBeingCooked() && m1.isAlive() && !potBe.isCookingActive(), "Nothing was consumed");
+        }
 
         // 4. 牛奶 + 蜂蜜 + 已驯服粉白蛆娘 -> 触发无伤温泉泡澡反转彩蛋
-        potBe.addSeasoning("milk");
-        potBe.addSeasoning("honey");
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(potPos), net.minecraft.core.Direction.UP, potPos, false);
+        for (var ingredient : List.of(Items.MILK_BUCKET, Items.HONEY_BOTTLE)) {
+            ItemStack dose = new ItemStack(ingredient);
+            player.setItemInHand(InteractionHand.MAIN_HAND, dose);
+            h.getLevel().getBlockState(potPos).useItemOn(dose, h.getLevel(), player, InteractionHand.MAIN_HAND, hit);
+            h.assertTrue(dose.isEmpty(), "A bath consumes one " + ingredient);
+        }
+        h.assertTrue(potBe.getSeasonings().equals(List.of("milk", "honey")), "Both ingredients reached the pot");
+        if (!JRConfig.isMaggotCookingEnabled()) {
+            for (var extra : List.of(Items.SUGAR, Items.ROTTEN_FLESH, Items.MILK_BUCKET)) {
+                ItemStack dose = new ItemStack(extra);
+                player.setItemInHand(InteractionHand.MAIN_HAND, dose);
+                h.getLevel().getBlockState(potPos).useItemOn(dose, h.getLevel(), player, InteractionHand.MAIN_HAND, hit);
+                h.assertTrue(dose.getCount() == 1, "Redundant or incompatible ingredients remain in hand");
+            }
+        }
+        player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        if (!JRConfig.isMaggotCookingEnabled()) {
+            h.assertTrue(!MaggotCookingController.tryStartCooking(h.getLevel(), m1, potPos, player),
+                    "An untamed maggot cannot enter even a prepared bath");
+        }
         MaggotEntity m2 = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
         h.assertTrue(m2 != null, "Maggot #2 created");
         m2.configureAsArtificial();
         m2.tame(player);
         m2.setPos(potPos.getX() + 0.5, potPos.getY() + 0.4, potPos.getZ() + 0.5);
         h.getLevel().addFreshEntity(m2);
-        h.assertTrue(MaggotCookingController.tryStartCooking(h.getLevel(), m2, potPos, player),
-                "Tamed maggot enters milk+honey pot");
-        h.assertTrue(m2.getCookMode() == MaggotEntity.COOK_MODE_ONSEN, "Milk+honey activates onsen bath mode");
+        h.assertTrue(m2.attachToHost(player, MaggotEntity.CLING_HEAD), "Bath guest clings to owner");
+        h.getLevel().getBlockState(potPos).useWithoutItem(h.getLevel(), player,
+                new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(potPos), net.minecraft.core.Direction.UP, potPos, false));
+        h.assertTrue(m2.getCookMode() == MaggotEntity.COOK_MODE_ONSEN && !m2.isClinging(), "Milk+honey activates a bath");
+        h.assertTrue(m2.getMoodState() == MaggotEntity.MOOD_COOKING_ONSEN, "Guest relaxes from the start");
+        if (!JRConfig.isMaggotCookingEnabled()) {
+            player.setShiftKeyDown(true);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.IRON_SWORD));
+            m2.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(m2.isAlive() && potBe.getFinishedDish().isEmpty(), "A blade cannot harm a bath guest");
+            player.setShiftKeyDown(false);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            h.assertTrue(m2.getCookMode() == MaggotEntity.COOK_MODE_ONSEN, "A blade cannot end or change the bath");
+        }
         m2.setCookingTicks(m2.getCookingDuration() - 1);
         MaggotCookingController.tickCookingMaggot(h.getLevel(), m2);
         h.assertTrue(m2.isAlive() && !m2.isBeingCooked(), "Onsen maggot survives happily and hops out");
-        h.assertTrue(potBe.takeFinishedDish().is(JRItems.Companion.getMAGGOT_ONSEN_PUDDING()),
-                "Onsen bath yields onsen milk pudding");
+        h.assertTrue(potBe.getFinishedDish().is(JRItems.MAGGOT_ONSEN_PUDDING), "Onsen bath yields onsen milk pudding");
+        h.getLevel().getBlockState(potPos).useWithoutItem(h.getLevel(), player, hit);
+        h.assertTrue(potBe.getFinishedDish().isEmpty() && player.getInventory().countItem(JRItems.MAGGOT_ONSEN_PUDDING) == 1,
+                "Empty-hand interaction collects one pudding");
+        h.assertTrue(m2.getHealth() == m2.getMaxHealth() && m2.getHunger() == 100 && m2.getCleanliness() == 100,
+                "The bath restores the guest");
 
         // 5. 潜行 + 空碗活捉 -> LiveMaggotBowlItem 保留属性并可重新放回
         player.setShiftKeyDown(true);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOWL, 1));
         m2.mobInteract(player, InteractionHand.MAIN_HAND);
-        h.assertTrue(m2.isRemoved(), "Live bowl capture stores entity");
-        ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
-        h.assertTrue(held.is(JRItems.Companion.getLIVE_MAGGOT_BOWL()), "Player receives live maggot bowl");
-        MaggotEntity spawned = LiveMaggotBowlItem.spawnFromBowl(h.getLevel(), held, player.getX(), player.getY(), player.getZ(), player);
-        h.assertTrue(spawned != null && spawned.isAlive() && spawned.isTame(), "Live bowl spawns back tamed maggot");
+        if (JRConfig.allowLiveBowl()) {
+            h.assertTrue(m2.isRemoved(), "Live bowl capture stores entity");
+            ItemStack held = player.getItemInHand(InteractionHand.MAIN_HAND);
+            h.assertTrue(held.is(JRItems.LIVE_MAGGOT_BOWL), "Player receives live maggot bowl");
+            MaggotEntity spawned = LiveMaggotBowlItem.spawnFromBowl(h.getLevel(), held, player.getX(), player.getY(), player.getZ(), player);
+            h.assertTrue(spawned != null && spawned.isAlive() && spawned.isTame(), "Live bowl spawns back tamed maggot");
+        } else {
+            h.assertTrue(m2.isAlive() && player.getMainHandItem().is(Items.BOWL), "Live bowl capture disabled");
+        }
+        player.setShiftKeyDown(false);
 
         // 6. 抽卡品质、附魔流光、长效 Buff（>=3 分钟起）与盲盒词条验证
         MaggotEntity m3 = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
@@ -881,14 +907,14 @@ public class MaggotGameTests {
         m3.configureAsArtificial();
         m3.setFlavorType(MaggotEntity.FLAVOR_HONEY);
         m3.setCookingChefUuid(player.getUUID());
-        ItemStack urDish = MaggotDishItem.createDish(JRItems.Companion.getMAGGOT_SIMMER_SOUP(), m3,
+        ItemStack urDish = MaggotDishItem.createDish(JRItems.MAGGOT_SIMMER_SOUP, m3,
                 MaggotDishItem.METHOD_SIMMER, MaggotCulinaryGacha.Rarity.UR);
         h.assertTrue(MaggotCulinaryGacha.readRarity(urDish) == MaggotCulinaryGacha.Rarity.UR, "UR rarity persisted");
         h.assertTrue(Boolean.TRUE.equals(urDish.get(DataComponents.ENCHANTMENT_GLINT_OVERRIDE)), "UR dish has glint");
         h.assertTrue(MaggotCulinaryGacha.readTraits(urDish).size() == 3, "UR dish rolls 3 distinct gacha traits");
 
         urDish.finishUsingItem(h.getLevel(), player);
-        MobEffectInstance warm = player.getEffect(JREffects.Companion.getWARM_BELLY_EFFECT());
+        MobEffectInstance warm = player.getEffect(JREffects.WARM_BELLY_EFFECT);
         h.assertTrue(warm != null && warm.getDuration() >= 10000, "UR soup grants very long warm belly duration");
         MobEffectInstance abs = player.getEffect(MobEffects.ABSORPTION);
         h.assertTrue(abs != null && abs.getDuration() >= 20000, "UR soup grants 20-min mega absorption");
@@ -916,453 +942,396 @@ public class MaggotGameTests {
         h.succeed();
     }
 
-    @GameTest(maxTicks = 120)
-    public void maggotThermoReactorBlueIceAndEnergyApiWork(GameTestHelper h) {
-        ServerPlayer player = survivalPlayer(h, 1.5, 1.5);
-        BlockPos corePos = h.absolutePos(new BlockPos(4, 2, 4));
-
-        // 1. 先单独放核心：未成型状态不发电
-        h.getLevel().setBlockAndUpdate(corePos, JRBlocks.MAGGOT_THERMO_REACTOR.defaultBlockState());
-        MaggotThermoReactorBlockEntity reactor =
-                (MaggotThermoReactorBlockEntity) h.getLevel().getBlockEntity(corePos);
-        h.assertTrue(reactor != null, "Reactor block entity exists");
-        h.assertTrue(!reactor.revalidateStructure(h.getLevel()),
-                "Bare reactor core is unformed before building multiblock");
-
-        // 2. 搭建真实 3×3×3 多方块温差反应舱（铜块底盘 + 2 层玻璃墙 + 蓝冰冷端夹套）
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                // 下方铺一层蓝冰冷端夹套
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, -1, dz), Blocks.BLUE_ICE.defaultBlockState());
-                if (dx == 0 && dz == 0) continue;
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 0, dz), Blocks.COPPER_BLOCK.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 1, dz), Blocks.GLASS.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 2, dz), Blocks.GLASS.defaultBlockState());
-            }
-        }
-        // 在铜底盘外侧紧贴放一台 1M 生物凝胶蓄电舱
-        BlockPos cellPos = corePos.offset(2, 0, 0);
-        h.getLevel().setBlockAndUpdate(cellPos, JRBlocks.MAGGOT_ENERGY_CELL.defaultBlockState());
-        MaggotEnergyCellBlockEntity cell =
-                (MaggotEnergyCellBlockEntity) h.getLevel().getBlockEntity(cellPos);
-        h.assertTrue(cell != null, "Energy cell block entity exists");
-        h.assertTrue(cell.getEnergyCapacity() == 1_000_000L, "Energy cell capacity is 1M FE");
-
-        h.assertTrue(reactor.revalidateStructure(h.getLevel()) && reactor.getBounds() != null
-                        && reactor.getBounds().outerWidth() == 3 && reactor.getBounds().outerDepth() == 3
-                        && reactor.getBounds().outerHeight() == 3,
-                "3x3x3 copper+glass multiblock forms cleanly");
-        h.assertTrue(reactor.getBounds().conductionEfficiency() >= 0.99f,
-                "Compact 3x3x3 chamber has ~100% conduction efficiency");
-
-        // 3. 直接把 10 只真实活体 MaggotEntity（5 人工 + 5 野生）丢进玻璃反应舱！
-        for (int i = 0; i < 10; i++) {
-            MaggotEntity m = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-            h.assertTrue(m != null, "Live maggot created");
-            if (i < 5) {
-                m.configureAsArtificial();
+    @GameTest(maxTicks = 60)
+    public void swarmJarReleasesOneOrAllAndPreservesTamedMaggots(GameTestHelper h) {
+        ServerPlayer owner = survivalPlayer(h, 2.5, 2.5);
+        var level = h.getLevel();
+        Vec3 center = h.absoluteVec(new Vec3(2.5, 2.1, 2.5));
+        for (int i = 0; i < 4; i++) {
+            var maggot = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+            h.assertTrue(maggot != null, "Maggot created");
+            if (i == 0) {
+                maggot.configureAsArtificial();
+                maggot.tame(owner);
+                maggot.setCustomName(Component.literal("Pearl"));
+                maggot.setFlavorType(MaggotEntity.FLAVOR_GLOW);
             } else {
-                m.configureAsWild();
+                maggot.configureAsWild();
             }
-            m.setPos(corePos.getX() + 0.5, corePos.getY() + 1.15, corePos.getZ() + 0.5);
-            h.getLevel().addFreshEntity(m);
+            maggot.setPos(center.x + i * 0.3, center.y, center.z);
+            level.addFreshEntity(maggot);
         }
-
-        // 4. 直接往玻璃舱里丢腐肉 + 发光浆果掉落物（验证舱内蛆团吃掉落物补充底物！）
-        ItemEntity glowDrop = new ItemEntity(h.getLevel(),
-                corePos.getX() + 0.5, corePos.getY() + 1.4, corePos.getZ() + 0.5,
-                new ItemStack(Items.GLOW_BERRIES, 1));
-        ItemEntity rotDrop = new ItemEntity(h.getLevel(),
-                corePos.getX() + 0.5, corePos.getY() + 1.4, corePos.getZ() + 0.5,
-                new ItemStack(Items.ROTTEN_FLESH, 6));
-        h.getLevel().addFreshEntity(glowDrop);
-        h.getLevel().addFreshEntity(rotDrop);
-
-        // 模拟运行 60 ticks
-        for (int t = 0; t < 60; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-            MaggotEnergyCellBlockEntity.serverTick(h.getLevel(), cellPos, h.getLevel().getBlockState(cellPos), cell);
-        }
-
-        h.assertTrue(reactor.getLiveMaggotCount() == 10, "Reactor tracks all 10 live MaggotEntity inside chamber");
-        h.assertTrue(reactor.getSubstrateFuel() > 0, "Dropped food inside chamber was consumed as substrate");
-        h.assertTrue(reactor.getGlowMaggotCount() >= 1, "Glow berry imbued a live maggot with bio-glow");
-        h.assertTrue(reactor.getHotTemp() > 30.0f, "Live maggot mass raises hot-side temperature above 30C");
-        h.assertTrue(reactor.getColdTemp() < -15.0f, "Blue ice cooling jacket drops cold-side below -15C");
-        h.assertTrue(reactor.getDeltaT() > 45.0f, "Seebeck delta-T exceeds 45C");
-        h.assertTrue(reactor.getLastOutputFe() > 250L, "High Seebeck output (>250 FE/t) achieved");
-        h.assertTrue(cell.getEnergy() > 5000L, "Generated FE flows through copper base ring into 1M energy cell");
-
-        // 5. 验证 TeamReborn Energy 5.x 方块 API 与事务回滚/提交
-        EnergyStorage cellApi = EnergyStorage.SIDED.find(h.getLevel(), cellPos, net.minecraft.core.Direction.UP);
-        h.assertTrue(cellApi != null && cellApi.getCapacity() == 1_000_000L && cellApi.getAmount() == cell.getEnergy(),
-                "Fabric TeamReborn Energy SIDED lookup resolves 1M energy cell");
-        long before = cellApi.getAmount();
-        try (Transaction aborted = Transaction.openOuter()) {
-            long extracted = cellApi.extract(1000L, aborted);
-            h.assertTrue(extracted == 1000L, "Simulated extract returns 1000 E");
-        }
-        h.assertTrue(cell.getEnergy() == before, "Aborted transaction cleanly rolls back energy");
-
-        try (Transaction committed = Transaction.openOuter()) {
-            long extracted = cellApi.extract(1000L, committed);
-            h.assertTrue(extracted == 1000L, "Committed extract returns 1000 E");
-            committed.commit();
-        }
-        h.assertTrue(cell.getEnergy() == before - 1000L, "Committed transaction deducts energy");
-
-        // 验证反应堆在标准 API 上只出不进
-        EnergyStorage reactorApi = EnergyStorage.SIDED.find(h.getLevel(), corePos, net.minecraft.core.Direction.UP);
-        h.assertTrue(reactorApi != null && !reactorApi.supportsInsertion() && reactorApi.supportsExtraction(),
-                "Reactor exposes output-only TeamReborn EnergyStorage");
-
+        ItemStack jar = new ItemStack(JRItems.MAGGOT_SWARM_JAR);
+        h.assertTrue(MaggotSwarmJarItem.scoopNearby(level, jar, center, owner) == 4, "Collected the group");
+        h.assertTrue(MaggotSwarmJarItem.releaseFromJar(level, jar, center.x, center.y, center.z, owner, false) == 1
+                && MaggotSwarmJarItem.getCount(jar) == 3, "Sneaking releases one");
+        h.assertTrue(MaggotSwarmJarItem.releaseFromJar(level, jar, center.x, center.y, center.z, owner, true) == 3
+                && MaggotSwarmJarItem.getCount(jar) == 0, "Regular use releases the rest");
+        var released = level.getEntitiesOfClass(MaggotEntity.class, new net.minecraft.world.phys.AABB(
+                center.x - 2, center.y - 2, center.z - 2, center.x + 2, center.y + 2, center.z + 2));
+        h.assertTrue(released.stream().anyMatch(m -> m.isAlive() && m.isOwnedBy(owner) && m.hasCustomName()
+                && "Pearl".equals(m.getCustomName().getString()) && m.getFlavorType() == MaggotEntity.FLAVOR_GLOW),
+                "Jar preserved the name, owner and glow flavor");
         h.succeed();
     }
 
-    @GameTest(maxTicks = 120)
-    public void freeformAsymmetricMultiblockAndDistanceAttenuationWork(GameTestHelper h) {
-        // 搭一座非对称 6×4×4（外径 X=6, Z=4, 总高 4 = 内部高 3）且核心嵌在底盘前缘的自由多方块反应堆！
-        BlockPos origin = h.absolutePos(new BlockPos(1, 2, 1));
-        BlockPos corePos = origin.offset(0, 0, 1); // 放在 X=minX 前边缘！
-
-        for (int dx = 0; dx < 6; dx++) {
-            for (int dz = 0; dz < 4; dz++) {
-                BlockPos fp = origin.offset(dx, 0, dz);
-                h.getLevel().setBlockAndUpdate(fp, fp.equals(corePos)
-                        ? JRBlocks.MAGGOT_THERMO_REACTOR.defaultBlockState()
-                        : Blocks.COPPER_BLOCK.defaultBlockState());
-                boolean edge = (dx == 0 || dx == 5 || dz == 0 || dz == 3);
-                for (int dy = 1; dy <= 3; dy++) {
-                    BlockPos wp = origin.offset(dx, dy, dz);
-                    if (edge) {
-                        h.getLevel().setBlockAndUpdate(wp, Blocks.GLASS.defaultBlockState());
-                    } else {
-                        h.getLevel().setBlockAndUpdate(wp, Blocks.AIR.defaultBlockState());
-                    }
-                }
-            }
+    @GameTest(maxTicks = 40)
+    public void wildMaggotsShareAreaLimitAndCooldown(GameTestHelper h) {
+        var level = h.getLevel();
+        // Keep this density check away from the other tests' ground-level mobs.
+        Vec3 origin = h.absoluteVec(new Vec3(4.5, 150, 4.5));
+        ServerPlayer owner = survivalPlayer(h, 4.5, 4.5);
+        h.assertTrue(JRConfig.maggotSpawnRadius() == 64 && JRConfig.maggotSpawnLimit() == 2
+                && JRConfig.maggotSpawnCooldownTicks() == 24_000, "Wild defaults: 64 blocks, two, 20 minutes");
+        MaggotEntity first = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+        MaggotEntity second = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+        MaggotEntity third = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+        for (MaggotEntity m : List.of(first, second, third)) {
+            m.configureAsWild();
+            m.setPos(origin);
+            level.addFreshEntity(m);
         }
-
-        MaggotThermoReactorBlockEntity reactor =
-                (MaggotThermoReactorBlockEntity) h.getLevel().getBlockEntity(corePos);
-        h.assertTrue(reactor != null, "Edge-mounted freeform reactor created");
-        h.assertTrue(reactor.revalidateStructure(h.getLevel()) && reactor.getBounds() != null,
-                "Asymmetric 6x4x4 multiblock with edge-mounted core forms cleanly");
-        h.assertTrue(reactor.getBounds().outerWidth() == 6
-                        && reactor.getBounds().outerDepth() == 4
-                        && reactor.getBounds().outerHeight() == 4,
-                "Detected exact 6x4x4 dimensions");
-        h.assertTrue(reactor.getBounds().conductionEfficiency() < 0.95f
-                        && reactor.getBounds().conductionEfficiency() > 0.50f,
-                "Larger freeform chamber incurs measurable conduction loss (<95%)");
-
-        // 距离衰减验证：近核心蛆娘 vs 远端角落蛆娘
-        MaggotEntity nearMaggot = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-        h.assertTrue(nearMaggot != null, "Near maggot created");
-        nearMaggot.configureAsArtificial();
-        nearMaggot.setPos(origin.getX() + 1.5, origin.getY() + 1.1, origin.getZ() + 1.5); // 距核心 ~1.0 格
-        h.getLevel().addFreshEntity(nearMaggot);
-        for (int t = 0; t < 11; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-        }
-        float nearEffMass = reactor.getEffectiveMaggotMass();
-        nearMaggot.discard();
-
-        MaggotEntity farMaggot = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-        h.assertTrue(farMaggot != null, "Far maggot created");
-        farMaggot.configureAsArtificial();
-        farMaggot.setPos(origin.getX() + 4.5, origin.getY() + 1.1, origin.getZ() + 2.5); // 距核心 ~4.1 格
-        h.getLevel().addFreshEntity(farMaggot);
-        for (int t = 0; t < 11; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-        }
-        float farEffMass = reactor.getEffectiveMaggotMass();
-
-        h.assertTrue(nearEffMass > farEffMass + 0.25f,
-                "Maggot closer to core has significantly higher thermal efficiency than far-corner maggot");
-        h.assertTrue(MaggotThermoReactorBlockEntity.distanceEfficiency(1.0)
-                        > MaggotThermoReactorBlockEntity.distanceEfficiency(5.0),
-                "Distance efficiency monotonically decreases outward");
-
+        third.configureAsArtificial();
+        ItemEntity rotten = new ItemEntity(level, origin.x, origin.y, origin.z, new ItemStack(Items.ROTTEN_FLESH, 4));
+        level.addFreshEntity(rotten);
+        h.assertTrue(!MaggotEcologyController.canSpawnWild(level, origin), "Two wild maggots reach the local limit");
+        h.assertTrue(MaggotEcologyController.spawnWildFromRotten(level, rotten) == null && rotten.getItem().getCount() == 4,
+                "Blocked spawns leave the rotten flesh intact");
+        first.tame(owner);
+        second.setCustomName(Component.literal("Named"));
+        h.assertTrue(MaggotEcologyController.canSpawnWild(level, origin), "Named, tamed and artificial pets are exempt");
+        MaggotEntity wild = MaggotEcologyController.spawnWildFromRotten(level, rotten);
+        h.assertTrue(wild != null && wild.isWild() && rotten.getItem().getCount() == 2, "One successful spawn costs two flesh");
+        wild.discard();
+        h.assertTrue(!MaggotEcologyController.canSpawnWild(level, origin.add(63, 0, 0))
+                && MaggotEcologyController.canSpawnWild(level, origin.add(65, 0, 0)), "Cooldown covers the local radius only");
+        h.assertTrue(MaggotEcologyController.spawnWildFromRotten(level, rotten) == null && rotten.getItem().getCount() == 2,
+                "A new drop cannot bypass the local cooldown");
+        h.assertTrue(!third.checkSpawnRules(level, EntitySpawnReason.NATURAL), "Biome spawns share the cooldown");
+        h.assertTrue(third.getMaxSpawnClusterSize() == 1, "Wild spawns are solitary");
+        for (MaggotEntity m : List.of(first, second, third)) m.discard();
+        rotten.discard();
         h.succeed();
     }
 
-    @GameTest(maxTicks = 120)
-    public void reactorDisablesOwnerTeleportAndSwarmJarBatchManagesMaggots(GameTestHelper h) {
-        ServerPlayer player = survivalPlayer(h, 1.5, 1.5);
-        BlockPos corePos = h.absolutePos(new BlockPos(4, 2, 4));
-
-        // 搭建 3×3×3 多方块温差反应堆
-        h.getLevel().setBlockAndUpdate(corePos, JRBlocks.MAGGOT_THERMO_REACTOR.defaultBlockState());
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                if (dx == 0 && dz == 0) continue;
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 0, dz), Blocks.COPPER_BLOCK.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 1, dz), Blocks.GLASS.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 2, dz), Blocks.GLASS.defaultBlockState());
-            }
+    @GameTest(maxTicks = 40)
+    public void bathPuddingExcludesHatchlingsAndOldTrait(GameTestHelper h) {
+        var level = h.getLevel();
+        var random = net.minecraft.util.RandomSource.create(7082L);
+        for (int i = 0; i < 128; i++) {
+            var traits = MaggotCulinaryGacha.rollTraits(random, MaggotCulinaryGacha.Rarity.UR,
+                    MaggotEntity.FLAVOR_NONE, MaggotDishItem.METHOD_ONSEN, false);
+            h.assertTrue(traits.size() == 3 && !traits.contains(MaggotCulinaryGacha.Trait.EGG_GIFT),
+                    "The pudding has its full trait count and no hatching bonus");
         }
-        MaggotThermoReactorBlockEntity reactor =
-                (MaggotThermoReactorBlockEntity) h.getLevel().getBlockEntity(corePos);
-        h.assertTrue(reactor != null && reactor.revalidateStructure(h.getLevel()), "3x3x3 reactor formed");
-
-        // 1. 测试反应堆内发电时禁止向远方主人传送 & 禁止自然消失
-        MaggotEntity worker = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-        h.assertTrue(worker != null, "Worker maggot created");
-        worker.configureAsArtificial();
-        worker.tame(player);
-        worker.setPos(corePos.getX() + 0.5, corePos.getY() + 1.15, corePos.getZ() + 0.5);
-        h.getLevel().addFreshEntity(worker);
-
-        for (int t = 0; t < 15; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-        }
-        // 把主人瞬移到 40 格外，确认蛆娘被锁定值班且不会传送出来
-        player.teleportTo(corePos.getX() + 40.5, corePos.getY() + 1.0, corePos.getZ() + 0.5);
-        h.assertTrue(worker.isOnReactorDuty(), "Maggot inside formed reactor enters reactor duty");
-        h.assertTrue(!worker.shouldTryTeleportToOwner(), "Reactor duty disables owner teleport");
-        h.assertTrue(!worker.removeWhenFarAway(5000.0), "Reactor duty prevents despawn");
-        h.assertTrue(!worker.isPushable(), "Reactor duty disables O(N^2) entity pushing for TPS optimization");
-        for (int t = 0; t < 20; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-            worker.tick();
-        }
-        h.assertTrue(worker.distanceToSqr(corePos.getX() + 0.5, corePos.getY() + 1.15, corePos.getZ() + 0.5) < 4.0,
-                "Worker maggot stays safely inside reactor when owner moves 40 blocks away");
-        // 移出反应堆后超过 60 tick 自动恢复正常可推动与可传送状态
-        worker.setPos(corePos.getX() + 10.5, corePos.getY() + 1.0, corePos.getZ() + 0.5);
-        for (int t = 0; t < 65; t++) {
-            worker.tick();
-        }
-        h.assertTrue(!worker.isOnReactorDuty() && worker.isPushable(),
-                "Leaving reactor restores normal entity pushing and AI once duty expires");
-        worker.discard();
-
-        // 2. 测试「蛆娘群收纳罐」一键群吸、单只放出与整罐倒入反应堆（无损保留属性 + 自动防传送）
-        Vec3 clusterPos = h.absoluteVec(new Vec3(2.5, 2.1, 2.5));
-        for (int i = 0; i < 6; i++) {
-            MaggotEntity m = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-            h.assertTrue(m != null, "Swarm maggot created");
-            if (i < 3) {
-                m.configureAsArtificial();
-                m.tame(player);
-                if (i == 0) {
-                    m.setFlavorType(MaggotEntity.FLAVOR_GLOW);
-                    m.setCustomName(Component.literal("发电小队长"));
-                }
-            } else {
-                m.configureAsWild();
-            }
-            m.setPos(clusterPos.x + (i % 3) * 0.4, clusterPos.y, clusterPos.z + (i / 3) * 0.4);
-            h.getLevel().addFreshEntity(m);
-        }
-
-        ItemStack jar = new ItemStack(JRItems.Companion.getMAGGOT_SWARM_JAR());
-        int scooped = MaggotSwarmJarItem.scoopNearby(h.getLevel(), jar, clusterPos, player);
-        h.assertTrue(scooped == 6 && MaggotSwarmJarItem.getCount(jar) == 6,
-                "Swarm jar scoops all 6 nearby maggots in one click");
-
-        // 精准放出 1 只
-        int oneOut = MaggotSwarmJarItem.releaseFromJar(h.getLevel(), jar,
-                clusterPos.x, clusterPos.y, clusterPos.z, player, false, false);
-        h.assertTrue(oneOut == 1 && MaggotSwarmJarItem.getCount(jar) == 5,
-                "Sneak-release drops exactly 1 maggot leaving 5 in jar");
-
-        // 其余 5 只一次性全部倒进反应堆并自动锁定防传送
-        double[] target = reactor.getSpawnTargetCoords();
-        int poured = MaggotSwarmJarItem.releaseFromJar(h.getLevel(), jar,
-                target[0], target[1], target[2], player, true, true);
-        h.assertTrue(poured == 5 && MaggotSwarmJarItem.getCount(jar) == 0,
-                "Bulk pour empties remaining 5 maggots into reactor");
-
-        List<MaggotEntity> inside = h.getLevel().getEntitiesOfClass(MaggotEntity.class,
-                reactor.getBounds().innerBox(corePos.getY()));
-        h.assertTrue(inside.size() == 5, "All 5 poured maggots are inside reactor chamber");
-        boolean foundLeader = false;
-        for (MaggotEntity m : inside) {
-            h.assertTrue(m.isOnReactorDuty(), "Poured maggots immediately get reactor anti-teleport duty");
-            if (m.hasCustomName() && "发电小队长".equals(m.getCustomName().getString())
-                    && m.getFlavorType() == MaggotEntity.FLAVOR_GLOW && m.isTame()) {
-                foundLeader = true;
-            }
-        }
-        h.assertTrue(foundLeader, "Swarm jar preserves custom name, glow flavor, and tamed state losslessly");
-
-        h.succeed();
-    }
-
-    @GameTest(maxTicks = 120)
-    public void reactorPortCryoCoolerAndOverheatDamageWork(GameTestHelper h) {
-        BlockPos corePos = h.absolutePos(new BlockPos(4, 2, 4));
-        BlockPos wallPortPos = corePos.offset(1, 1, 0);   // 嵌在玻璃壁上的匠魂式端口
-        BlockPos cellPos = corePos.offset(2, 1, 0);       // 紧贴墙壁端口接蓄电舱
-
-        h.getLevel().setBlockAndUpdate(corePos, JRBlocks.MAGGOT_THERMO_REACTOR.defaultBlockState());
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                // 下方铺一层「极寒超导散热块」
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, -1, dz), JRBlocks.MAGGOT_CRYO_COOLER.defaultBlockState());
-                if (dx == 0 && dz == 0) continue;
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 0, dz), Blocks.COPPER_BLOCK.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 1, dz), Blocks.GLASS.defaultBlockState());
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, 2, dz), Blocks.GLASS.defaultBlockState());
-            }
-        }
-        // 把东面玻璃壁中央换成「蛆团反应堆端口」，外接 1M 蓄电舱
-        h.getLevel().setBlockAndUpdate(wallPortPos, JRBlocks.MAGGOT_REACTOR_PORT.defaultBlockState());
-        h.getLevel().setBlockAndUpdate(cellPos, JRBlocks.MAGGOT_ENERGY_CELL.defaultBlockState());
-
-        MaggotThermoReactorBlockEntity reactor =
-                (MaggotThermoReactorBlockEntity) h.getLevel().getBlockEntity(corePos);
-        MaggotReactorPortBlockEntity port =
-                (MaggotReactorPortBlockEntity) h.getLevel().getBlockEntity(wallPortPos);
-        MaggotEnergyCellBlockEntity cell =
-                (MaggotEnergyCellBlockEntity) h.getLevel().getBlockEntity(cellPos);
-        h.assertTrue(reactor != null && port != null && cell != null, "Reactor, port, and cell exist");
-
-        h.assertTrue(reactor.revalidateStructure(h.getLevel()), "Multiblock forms cleanly with wall port");
-        h.assertTrue(port.resolveMaster() == reactor, "Wall port automatically binds to master reactor");
-        h.assertTrue(h.getLevel().getBlockState(wallPortPos).getValue(MaggotReactorPortBlock.LINKED),
-                "Wall port enters LINKED visual state");
-
-        // 通过墙壁端口（模拟漏斗）注入腐肉底物！
-        h.assertTrue(port.canPlaceItemThroughFace(0, new ItemStack(Items.ROTTEN_FLESH), net.minecraft.core.Direction.EAST),
-                "Port accepts food substrate via hopper interface");
-        port.setItem(0, new ItemStack(Items.ROTTEN_FLESH, 6));
-
-        // 放入 10 只真实活体蛆娘
-        for (int i = 0; i < 10; i++) {
-            MaggotEntity m = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
-            h.assertTrue(m != null, "Maggot created");
-            m.configureAsArtificial();
-            m.setPos(corePos.getX() + 0.5, corePos.getY() + 1.15, corePos.getZ() + 0.5);
-            h.getLevel().addFreshEntity(m);
-        }
-
-        // 运行 50 ticks，验证：极寒散热块把冷端压到 -45°C 以下 + 端口向蓄电舱出电 + TeamReborn Energy 暴露
-        for (int t = 0; t < 50; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-            MaggotReactorPortBlockEntity.serverTick(h.getLevel(), wallPortPos, h.getLevel().getBlockState(wallPortPos), port);
-            MaggotEnergyCellBlockEntity.serverTick(h.getLevel(), cellPos, h.getLevel().getBlockState(cellPos), cell);
-        }
-
-        h.assertTrue(reactor.getSubstrateFuel() > 0, "Reactor consumed food injected through wall port");
-        h.assertTrue(reactor.getColdTemp() < -45.0f, "Cryo superconducting cooler cools far below blue ice (<-45C)");
-        h.assertTrue(reactor.getHotTemp() < 46.0f, "Cryo cooler holds hot-side safely below overheating threshold");
-        h.assertTrue(reactor.getLastOutputFe() > 500L, "Cryo delta-T drives massive FE/t output");
-        h.assertTrue(cell.getEnergy() > 10_000L, "Energy outputs cleanly through wall port into adjacent cell");
-        EnergyStorage portApi = EnergyStorage.SIDED.find(h.getLevel(), wallPortPos, net.minecraft.core.Direction.EAST);
-        h.assertTrue(portApi != null && portApi.supportsExtraction() && !portApi.supportsInsertion(),
-                "Wall port exposes output-only TeamReborn Energy API");
-
-        // 高温灼伤 & 热死惩罚测试：把下方极寒散热块全部换成岩浆块并放入残血人工蛆娘，确认过热会造成真实伤害并致死
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                h.getLevel().setBlockAndUpdate(corePos.offset(dx, -1, dz), Blocks.MAGMA_BLOCK.defaultBlockState());
-            }
-        }
-        // 把先前 10 只蛆娘都设为 3 点血，方便在短时间内观测真实热伤与热死
-        List<MaggotEntity> workers = h.getLevel().getEntitiesOfClass(MaggotEntity.class,
-                reactor.getBounds().innerBox(corePos.getY()));
-        for (MaggotEntity m : workers) {
-            m.setHealth(3.0f);
-        }
-        int aliveBefore = workers.size();
-
-        for (int t = 0; t < 90; t++) {
-            MaggotThermoReactorBlockEntity.serverTick(h.getLevel(), corePos, h.getLevel().getBlockState(corePos), reactor);
-        }
-
-        int aliveAfter = h.getLevel().getEntitiesOfClass(MaggotEntity.class,
-                reactor.getBounds().innerBox(corePos.getY()), MaggotEntity::isAlive).size();
-        h.assertTrue(reactor.getHotTemp() >= 48.0f, "Uncooled magma-heated reactor reaches overheating threshold");
-        h.assertTrue(aliveAfter < aliveBefore, "Severe overheating injures and kills maggots inside as penalty");
-
-        h.succeed();
-    }
-
-    @GameTest(maxTicks = 120)
-    public void energyCellRodChargingBioWireAndIncubatorBoostWork(GameTestHelper h) {
+        ItemStack old = new ItemStack(JRItems.MAGGOT_ONSEN_PUDDING);
+        MaggotCulinaryGacha.applyGachaToDish(old, MaggotCulinaryGacha.Rarity.SR,
+                List.of(MaggotCulinaryGacha.Trait.EGG_GIFT, MaggotCulinaryGacha.Trait.COMPOUND_RADAR));
+        h.assertTrue(MaggotCulinaryGacha.readTraits(old).equals(List.of(MaggotCulinaryGacha.Trait.COMPOUND_RADAR)),
+                "Legacy pudding ignores the old trait but keeps other bonuses");
         ServerPlayer player = survivalPlayer(h, 4.5, 4.5);
-        BlockPos cellA = h.absolutePos(new BlockPos(2, 2, 4));
-        BlockPos wire1 = h.absolutePos(new BlockPos(3, 2, 4));
-        BlockPos wire2 = h.absolutePos(new BlockPos(4, 2, 4));
-        BlockPos cellB = h.absolutePos(new BlockPos(5, 2, 4));
-        BlockPos incPos = h.absolutePos(new BlockPos(4, 2, 3));
+        MaggotCulinaryGacha.applyTraitsOnConsume(level, player, List.of(MaggotCulinaryGacha.Trait.EGG_GIFT));
+        h.assertTrue(player.getInventory().countItem(JRItems.MAGGOT_EGG) == 1, "Other dishes give a manual egg only");
+        h.succeed();
+    }
 
-        h.getLevel().setBlockAndUpdate(cellA, JRBlocks.MAGGOT_ENERGY_CELL.defaultBlockState());
-        h.getLevel().setBlockAndUpdate(wire1, JRBlocks.ASCARIS_NERVE_CORD.defaultBlockState());
-        h.getLevel().setBlockAndUpdate(wire2, JRBlocks.ASCARIS_NERVE_CORD.defaultBlockState());
-        h.getLevel().setBlockAndUpdate(cellB, JRBlocks.MAGGOT_ENERGY_CELL.defaultBlockState());
-        h.getLevel().setBlockAndUpdate(incPos, JRBlocks.MAGGOT_INCUBATOR.defaultBlockState());
-
-        MaggotEnergyCellBlockEntity beA = (MaggotEnergyCellBlockEntity) h.getLevel().getBlockEntity(cellA);
-        MaggotEnergyCellBlockEntity beB = (MaggotEnergyCellBlockEntity) h.getLevel().getBlockEntity(cellB);
-        MaggotIncubatorBlockEntity inc = (MaggotIncubatorBlockEntity) h.getLevel().getBlockEntity(incPos);
-        h.assertTrue(beA != null && beB != null && inc != null, "All test block entities exist");
-
-        // 给 A 蓄电舱充 500,000 FE（容量 1M），并通过充电 UI 菜单放入一根没电的基础电动末地烛
-        beA.setEnergyDirect(500_000L);
-        beA.onEnergyCommitted();
-
-        MaggotEnergyCellMenu menu = (MaggotEnergyCellMenu) beA.createMenu(1, player.getInventory(), player);
-        h.assertTrue(menu != null && menu.getEnergy() == 500_000L && menu.getCapacity() == 1_000_000L,
-                "Energy cell UI menu opens and syncs exact 1M FE data");
-
-        ItemStack emptyRod = new ItemStack(JRItems.Companion.getBASIC_ELECTRIC_ROD());
-        ElectricRodItem rodItem = (ElectricRodItem) emptyRod.getItem();
-        rodItem.setStoredEnergy(emptyRod, 0L);
-        h.assertTrue(menu.getSlot(0).mayPlace(emptyRod), "Charging UI slot accepts ElectricRodItem");
-        h.assertTrue(!menu.getSlot(0).mayPlace(new ItemStack(Items.COBBLESTONE)),
-                "Charging UI slot rejects non-chargeable items");
-        menu.getSlot(0).set(emptyRod);
-
-        // 培养箱放入无菌粉白蛆卵
-        h.assertTrue(inc.insertEgg(player), "Incubator accepts egg");
-        int initialProgress = inc.getProgress();
-
-        // 运行 25 ticks
-        for (int t = 0; t < 25; t++) {
-            MaggotEnergyCellBlockEntity.serverTick(h.getLevel(), cellA, h.getLevel().getBlockState(cellA), beA);
-            MaggotEnergyCellBlockEntity.serverTick(h.getLevel(), cellB, h.getLevel().getBlockState(cellB), beB);
+    @GameTest(maxTicks = 40)
+    public void cookingConfigAppliesToCreativeSearchAndRecipeBook(GameTestHelper h) {
+        var level = h.getLevel();
+        boolean enabled = JRConfig.isMaggotCookingEnabled();
+        boolean hasRecipe = level.getServer().getRecipeManager().byKey(ResourceKey.create(Registries.RECIPE,
+                Identifier.fromNamespaceAndPath("justarod", "maggot_feast_platter"))).isPresent();
+        h.assertTrue(enabled == hasRecipe, "Only full cooking loads the feast recipe");
+        CreativeModeTabs.tryRebuildTabContents(level.enabledFeatures(), false, level.registryAccess());
+        var search = CreativeModeTabs.searchTab();
+        h.assertTrue(search.contains(new ItemStack(JRItems.LIVE_MAGGOT_BOWL)) == JRConfig.allowLiveBowl(),
+                "The live bowl has its own visibility setting");
+        for (var item : List.of(JRItems.MAGGOT_SIMMER_SOUP, JRItems.MAGGOT_SKILLET_ROAST, JRItems.MAGGOT_LIVE_SASHIMI,
+                JRBlocks.MAGGOT_FEAST_PLATTER.asItem())) {
+            h.assertTrue(search.contains(new ItemStack(item)) == enabled, "Cooking-only item visibility: " + item);
         }
+        h.assertTrue(search.contains(new ItemStack(JRBlocks.MAGGOT_COOKING_POT))
+                && search.contains(new ItemStack(JRItems.MAGGOT_ONSEN_PUDDING))
+                && search.contains(new ItemStack(JRItems.MAGGOT_SWARM_JAR)), "Bath and storage remain visible");
+        h.succeed();
+    }
 
-        ItemStack chargedRod = beA.takeChargingItem();
-        h.assertTrue(rodItem.getStoredEnergy(chargedRod) == rodItem.getEnergyCapacity(chargedRod),
-                "Electric rod reaches 100% charge via energy cell UI slot");
-        h.assertTrue(beB.getEnergy() > 10_000L,
-                "Ascaris nerve cord conducts bio-electricity from cell A to cell B");
-        h.assertTrue(inc.getProgress() > initialProgress + 10,
-                "Bio-wire power accelerates incubator egg hatching");
+    @GameTest(maxTicks = 40)
+    public void legacyBowlStillReleasesTheStoredPet(GameTestHelper h) {
+        ServerPlayer player = survivalPlayer(h, 4.5, 4.5);
+        var level = h.getLevel();
+        MaggotEntity guest = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+        guest.configureAsArtificial();
+        guest.tame(player);
+        guest.setCustomName(Component.literal("泡泡"));
+        guest.setSoot(MaggotAccidents.SOUL);
+        guest.setCookingEscapeCooldown(123);
+        ItemStack bowl = LiveMaggotBowlItem.captureFrom(guest);
+        player.setItemInHand(InteractionHand.MAIN_HAND, bowl);
+        BlockPos pos = h.absolutePos(new BlockPos(3, 1, 3));
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
+        bowl.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        var pets = level.getEntitiesOfClass(MaggotEntity.class, player.getBoundingBox().inflate(4),
+                m -> m.isAlive() && m.isOwnedBy(player) && m.hasCustomName() && "泡泡".equals(m.getCustomName().getString()));
+        h.assertTrue(pets.size() == 1 && !pets.getFirst().isBeingCooked(), "A legacy bowl releases its named pet safely");
+        h.assertTrue(pets.getFirst().getSoot() == MaggotAccidents.SOUL && pets.getFirst().getCookingEscapeCooldown() == 123,
+                "The bowl preserves soot and cooldown");
+        h.assertTrue(bowl.isEmpty() && player.getInventory().countItem(Items.BOWL) == 1, "Returns an empty bowl");
+        h.succeed();
+    }
 
-        // 验证便携蓄电舱物品能量保存 + TeamReborn Energy ITEM API 充放电（1M 上限）
-        ItemStack portableCell = new ItemStack(JRBlocks.MAGGOT_ENERGY_CELL.asItem());
-        MaggotEnergyCellBlockItem.setStoredEnergy(portableCell, 123_456L);
-        h.assertTrue(MaggotEnergyCellBlockItem.getStoredEnergy(portableCell) == 123_456L,
-                "Portable energy cell retains exact stored energy");
-
-        ItemStack[] ref = new ItemStack[]{portableCell};
-        EnergyStorage itemApi = ContainerItemContext.ofSingleSlot(new SingleStackStorage() {
-            @Override
-            protected ItemStack getStack() {
-                return ref[0];
-            }
-
-            @Override
-            protected void setStack(ItemStack stack) {
-                ref[0] = stack;
-            }
-        }).find(EnergyStorage.ITEM);
-        h.assertTrue(itemApi != null && itemApi.getAmount() == 123_456L && itemApi.getCapacity() == 1_000_000L,
-                "TeamReborn Energy ITEM API reads 1M portable cell energy");
-        try (Transaction tx = Transaction.openOuter()) {
-            long added = itemApi.insert(10_000L, tx);
-            h.assertTrue(added == 10_000L, "TeamReborn Energy ITEM API inserts into portable cell");
-            tx.commit();
+    private static MaggotEntity guestAt(GameTestHelper h, BlockPos pos, double height, ServerPlayer owner) {
+        var guest = JREntities.MAGGOT.create(h.getLevel(), EntitySpawnReason.COMMAND);
+        if (owner == null) guest.configureAsWild();
+        else {
+            guest.configureAsArtificial();
+            guest.tame(owner);
         }
-        h.assertTrue(MaggotEnergyCellBlockItem.getStoredEnergy(ref[0]) == 133_456L,
-                "Portable cell stack updated after committed item energy insert");
+        guest.setPos(pos.getX() + 0.5, pos.getY() + height, pos.getZ() + 0.5);
+        h.assertTrue(h.getLevel().addFreshEntity(guest), "Spawn test guest");
+        return guest;
+    }
 
+    private static ItemStack emptyBowlAt(ServerPlayer player, MaggotEntity guest, BlockPos pos) {
+        ItemStack bowl = LiveMaggotBowlItem.captureFrom(guest);
+        guest.discard();
+        player.setItemInHand(InteractionHand.MAIN_HAND, bowl);
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), net.minecraft.core.Direction.UP, pos, false);
+        bowl.useOn(new net.minecraft.world.item.context.UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        return bowl;
+    }
+
+    @GameTest(maxTicks = 40)
+    public void cauldronEscapeUsesCumulativeOddsAndSurvivesReload(GameTestHelper h) {
+        h.assertTrue(MaggotAccidents.escapeTick(false, 0.5) == 44 && MaggotAccidents.escapeTick(false, 1) == 88,
+                "Wild escapes reach 50% at 20% progress and 100% at 40%");
+        h.assertTrue(MaggotAccidents.escapeTick(true, 0.25) == 88 && MaggotAccidents.escapeTick(true, 1) == 176,
+                "Tamed escapes reach 25% at 40% progress and 100% at 80%");
+        var level = h.getLevel();
+        var owner = survivalPlayer(h, 1.5, 2.5);
+        BlockPos pos = h.absolutePos(new BlockPos(4, 3, 4));
+        level.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState());
+        for (boolean tame : new boolean[]{false, true}) {
+            var guest = guestAt(h, pos, 0.45, tame ? owner : null);
+            if (tame) guest.configureAsWild(); // Taming, not skin, sets the odds.
+            boolean started = MaggotCookingController.tryCaptureNearbyHotCookware(level, guest);
+            h.assertTrue(started == JRConfig.allowCookwareAccidents(), "Accident setting governs hot water");
+            if (!started) {
+                guest.discard();
+                continue;
+            }
+            h.assertTrue(guest.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE, "No dish mode on accidental entry");
+            var reporter = net.minecraft.util.ProblemReporter.DISCARDING;
+            var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(reporter, level.registryAccess());
+            guest.saveWithoutId(out);
+            var tag = out.buildResult();
+            int target = tag.getIntOr("MaggotEscapeAt", -1);
+            h.assertTrue(target > 0 && target <= (tame ? 176 : 88), "Escape time bounded");
+            var reloaded = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
+            reloaded.load(net.minecraft.world.level.storage.TagValueInput.create(reporter, level.registryAccess(), tag));
+            h.assertTrue(reloaded.getMoodState() == MaggotEntity.MOOD_COOKING_STRUGGLE, "Reload preserves the reaction");
+            for (int tick = 1; tick <= target; ++tick) {
+                h.assertTrue(reloaded.isBeingCooked(), "Reload did not reroll the time");
+                MaggotCookingController.tickCookingMaggot(level, reloaded);
+            }
+            h.assertTrue(!reloaded.isBeingCooked() && reloaded.isAlive() && !reloaded.noPhysics && !reloaded.isNoGravity()
+                    && reloaded.getDeltaMovement().y > 0 && reloaded.getDeltaMovement().horizontalDistanceSqr() > 0,
+                    "Jumps clear at the saved time, even without a chef");
+            h.assertTrue(reloaded.getCookingEscapeCooldown() == 600, "No immediate second accident");
+            guest.discard();
+        }
+        h.succeed();
+    }
+
+    @GameTest(maxTicks = 40)
+    public void bowlHotWaterRescueAndColdWash(GameTestHelper h) {
+        var player = survivalPlayer(h, 2.5, 4.5);
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(4, 3, 4));
+        level.setBlockAndUpdate(pos.below(), Blocks.CAMPFIRE.defaultBlockState());
+        level.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState());
+        var hot = emptyBowlAt(player, guestAt(h, pos, 1, player), pos);
+        var pet = MaggotCookingController.findCookingMaggotAt(level, pos);
+        if (JRConfig.allowCookwareAccidents()) {
+            h.assertTrue(hot.isEmpty() && pet != null && pet.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE, "Bowl starts safe escape");
+            int trust = pet.getTrust();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR));
+            pet.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(pet.isBeingCooked() && pet.getCookingSeasonings().isEmpty(), "Cannot turn accident into a recipe");
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            pet.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(pet.isAlive() && !pet.isBeingCooked() && pet.getTrust() == trust + 3
+                    && pet.getCookingEscapeCooldown() == 600, "Rescuing her grants trust and cooldown");
+            pet.discard();
+        } else {
+            h.assertTrue(!hot.isEmpty() && pet == null, "Disabled accident keeps the bowl");
+        }
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        var dirty = guestAt(h, pos, 1, player);
+        dirty.setSoot(MaggotAccidents.SOUL);
+        dirty.setCleanliness(80);
+        dirty.setCookingEscapeCooldown(500);
+        var cold = emptyBowlAt(player, dirty, pos);
+        var washed = level.getEntitiesOfClass(MaggotEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(2),
+                m -> m.isAlive() && m.isOwnedBy(player));
+        h.assertTrue(cold.isEmpty() && washed.size() == 1 && washed.getFirst().getSoot() == MaggotAccidents.CLEAN
+                && washed.getFirst().getCleanliness() == 100 && level.getBlockState(pos).is(Blocks.CAULDRON),
+                "Cold water cleans soot during cooldown and consumes one layer");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks = 130)
+    public void campfireBouncesRollsAndWashesOff(GameTestHelper h) {
+        var level = h.getLevel();
+        var player = survivalPlayer(h, 1.5, 4.5);
+        var fire = h.absolutePos(new BlockPos(4, 2, 4));
+        var unlit = Blocks.CAMPFIRE.defaultBlockState().setValue(net.minecraft.world.level.block.CampfireBlock.LIT, false);
+        level.setBlockAndUpdate(fire, unlit);
+        var guest = guestAt(h, fire, 0.45, player);
+        float health = guest.getHealth();
+        h.assertTrue(!MaggotCookingController.tryCaptureNearbyHotCookware(level, guest), "Cold campfire ignored");
+        level.setBlockAndUpdate(fire, Blocks.CAMPFIRE.defaultBlockState());
+        if (!JRConfig.allowCookwareAccidents()) {
+            h.assertTrue(!MaggotCookingController.tryCaptureNearbyHotCookware(level, guest), "Automatic fire reaction disabled");
+            h.succeed();
+            return;
+        }
+        var start = guest.position();
+        h.runAfterDelay(7, () -> {
+            h.assertTrue(guest.getSoot() == MaggotAccidents.CHARCOAL && guest.getCleanliness() == 80,
+                    "A lit fire automatically produces soot and costs 20 cleanliness");
+            h.assertTrue(guest.getY() - start.y > 1.2 && guest.getY() - start.y < 3.2, "Bounced upwards about two blocks");
+        });
+        h.runAfterDelay(23, () -> {
+            double length = guest.position().subtract(start).horizontalDistance();
+            h.assertTrue(length >= 2.9 && length <= 5.1 && guest.getPoseState() == MaggotPoseState.ROLL,
+                    "Safe landing and tumble, distance " + length + ", pose " + guest.getPoseState());
+        });
+        h.runAfterDelay(55, () -> {
+            h.assertTrue(guest.getPoseState() == MaggotPoseState.SIT && guest.sootReactionTime(0) >= 0,
+                    "Dazed sit, blink and shake window");
+            h.assertTrue(guest.getHealth() == health && !guest.isOnFire() && !guest.isBeingCooked(), "No burns or fall damage");
+        });
+        h.runAfterDelay(103, () -> {
+            h.assertTrue(guest.isClinging() && guest.getClingHostId() == player.getId(), "Back to the owner");
+            h.assertTrue(guest.getSoot() == MaggotAccidents.CHARCOAL, "Soot remains until washed");
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SPONGE));
+            guest.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(guest.getSoot() == MaggotAccidents.CLEAN && guest.getCleanliness() == 100, "Sponge washes soot");
+            h.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 125)
+    public void soulCampfireFromBowlRespectsClingCap(GameTestHelper h) {
+        var level = h.getLevel();
+        var player = survivalPlayer(h, 1.5, 4.5);
+        var pos = h.absolutePos(new BlockPos(4, 2, 4));
+        level.setBlockAndUpdate(pos, Blocks.SOUL_CAMPFIRE.defaultBlockState());
+        for (int i = 0; i < JRConfig.maggotClingLimit(); i++) {
+            var rider = guestAt(h, player.blockPosition(), 0, player);
+            h.assertTrue(rider.attachToHost(player, MaggotEntity.findFirstFreeClingSlot(level, player)), "Occupy slot");
+        }
+        var bowl = emptyBowlAt(player, guestAt(h, pos, 1, player), pos);
+        if (!JRConfig.allowCookwareAccidents()) {
+            h.assertTrue(!bowl.isEmpty(), "Disabled soul fire returns the live bowl");
+            h.succeed();
+            return;
+        }
+        var pets = level.getEntitiesOfClass(MaggotEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(1.5),
+                m -> m.isAlive() && m.getSoot() == MaggotAccidents.SOUL);
+        h.assertTrue(bowl.isEmpty() && pets.size() == 1, "Soul campfire uses blue soot");
+        var guest = pets.getFirst();
+        h.runAfterDelay(104, () -> {
+            h.assertTrue(guest.isAlive() && !guest.isClinging() && !guest.isBeingCooked()
+                    && MaggotEntity.getClingingMaggotsOn(level, player).size() <= JRConfig.maggotClingLimit(),
+                    "Return cannot displace another rider or exceed the limit");
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+            guest.mobInteract(player, InteractionHand.MAIN_HAND);
+            h.assertTrue(guest.getSoot() == MaggotAccidents.CLEAN, "Water bucket cleans soul soot");
+            h.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 40)
+    public void preparedPotSafelyBathesAccidentalAndBowlGuests(GameTestHelper h) {
+        var player = survivalPlayer(h, 2.5, 4.5);
+        var level = h.getLevel();
+        var pot = h.absolutePos(new BlockPos(4, 3, 4));
+        level.setBlockAndUpdate(pot.below(), Blocks.CAMPFIRE.defaultBlockState());
+        level.setBlockAndUpdate(pot, JRBlocks.MAGGOT_COOKING_POT.defaultBlockState());
+        var bath = (MaggotCookingPotBlockEntity) level.getBlockEntity(pot);
+        var pet = guestAt(h, pot, 0.625, player);
+        h.assertTrue(!MaggotCookingController.tryCaptureNearbyHotCookware(level, pet), "No automatic cooking in an empty pot");
+        bath.addSeasoningSilent("milk");
+        bath.addSeasoningSilent("honey");
+        h.assertTrue(MaggotCookingController.tryCaptureNearbyHotCookware(level, pet) == JRConfig.allowCookwareAccidents(),
+                "Automatic bath requires the accidents setting");
+        if (pet.isBeingCooked()) {
+            h.assertTrue(pet.getCookMode() == MaggotEntity.COOK_MODE_ONSEN, "Only onsen can start automatically");
+            MaggotCookingController.rescueMaggot(level, pet, player, true);
+            bath.clearSeasonings();
+            bath.addSeasoningSilent("milk");
+            bath.addSeasoningSilent("honey");
+        }
+        pet.setSoot(MaggotAccidents.CHARCOAL);
+        var bowl = emptyBowlAt(player, pet, pot);
+        var guest = MaggotCookingController.findCookingMaggotAt(level, pot);
+        h.assertTrue(bowl.isEmpty() && guest != null && guest.getCookMode() == MaggotEntity.COOK_MODE_ONSEN, "Bowl bath");
+        guest.setCookingTicks(guest.getCookingDuration() - 1);
+        MaggotCookingController.tickCookingMaggot(level, guest);
+        h.assertTrue(guest.isAlive() && guest.getSoot() == 0 && bath.getFinishedDish().is(JRItems.MAGGOT_ONSEN_PUDDING),
+                "Bath cleans soot and still gives pudding");
+        h.succeed();
+    }
+
+    @GameTest(maxTicks = 50)
+    public void realFallIntoCauldronEndsWhenHeatIsRemoved(GameTestHelper h) {
+        var owner = survivalPlayer(h, 2.5, 4.5);
+        var level = h.getLevel();
+        var pot = h.absolutePos(new BlockPos(4, 3, 4));
+        level.setBlockAndUpdate(pot.below(), Blocks.CAMPFIRE.defaultBlockState());
+        level.setBlockAndUpdate(pot, Blocks.WATER_CAULDRON.defaultBlockState());
+        var pet = guestAt(h, pot, 1.9, owner);
+        pet.setDeltaMovement(0, -0.25, 0);
+        float health = pet.getHealth();
+        h.runAfterDelay(7, () -> {
+            boolean entered = pet.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE || pet.getCookingEscapeCooldown() > 0;
+            h.assertTrue(entered == JRConfig.allowCookwareAccidents(), "Falling vertically triggers only enabled accidents");
+            level.setBlockAndUpdate(pot.below(), Blocks.STONE.defaultBlockState());
+        });
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(!pet.isBeingCooked() && !pet.noPhysics && !pet.isNoGravity(), "Removing the heat releases the guest");
+            h.assertTrue(pet.getHealth() == health && pet.isAlive() && pet.getSoot() == MaggotAccidents.CLEAN,
+                    "The heat source below the pot must not burn or blacken a guest");
+            h.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 30)
+    public void carryingPreservesOriginalOwnerHealthAndCooldown(GameTestHelper h) {
+        var helper = survivalPlayer(h, 1.5, 1.5);
+        var pos = h.absolutePos(new BlockPos(4, 2, 4));
+        var guest = guestAt(h, pos, 0, helper);
+        var offline = UUID.randomUUID();
+        guest.setOwnerReference(net.minecraft.world.entity.EntityReference.of(offline));
+        guest.setHealth(8);
+        guest.setSoot(MaggotAccidents.CHARCOAL);
+        guest.setCookingEscapeCooldown(429);
+        var bowl = LiveMaggotBowlItem.captureFrom(guest);
+        guest.discard();
+        var pet = LiveMaggotBowlItem.spawnFromBowl(h.getLevel(), bowl, pos.getX(), pos.getY(), pos.getZ(), helper);
+        h.assertTrue(pet != null && pet.getHealth() == 8 && pet.getSoot() == MaggotAccidents.CHARCOAL
+                && pet.getCookingEscapeCooldown() == 429, "Storage preserves health, soot and cooldown");
+        h.assertTrue(pet.isTame() && pet.getOwnerReference().getUUID().equals(offline), "Owner UUID survives an offline release");
+        var fire = pos.east();
+        h.getLevel().setBlockAndUpdate(fire, Blocks.CAMPFIRE.defaultBlockState());
+        var retry = emptyBowlAt(helper, pet, fire);
+        h.assertTrue(!retry.isEmpty() && h.getLevel().getEntitiesOfClass(MaggotEntity.class,
+                new net.minecraft.world.phys.AABB(pos).inflate(2), m -> m.isAlive() && m.isTame()
+                        && m.getOwnerReference().getUUID().equals(offline)).isEmpty(),
+                "A blocked release cannot duplicate the stored guest");
         h.succeed();
     }
 }

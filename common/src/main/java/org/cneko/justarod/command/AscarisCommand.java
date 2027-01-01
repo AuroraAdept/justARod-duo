@@ -15,10 +15,10 @@ import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
 import org.cneko.justarod.ascaris.AscarisPoseState;
-import org.cneko.justarod.client.gui.ScanType;
 import org.cneko.justarod.entity.JREntities;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.packet.XRayScanScreenPayload;
+import org.cneko.justarod.scale.CuteScaleController;
 
 import java.util.Comparator;
 import java.util.List;
@@ -120,7 +120,11 @@ public final class AscarisCommand {
 
         // /ascaris chest (缩小自身并安放到最近已驯服蛔虫娘的胸口上)
         root.then(Commands.literal("chest")
-                .executes(ctx -> mountChest(ctx.getSource().getPlayerOrException())));
+                .executes(ctx -> mountChest(ctx.getSource().getPlayerOrException()))
+                .then(Commands.literal("reset").executes(ctx -> {
+                    CuteScaleController.setCuteScaleImmediate(ctx.getSource().getPlayerOrException(), 1.0);
+                    return 1;
+                })));
 
         // /ascaris enter [mouth|vagina|anus|anywhere] (反向寄生：进入最近粉白蛔虫娘的体内维度区域)
         root.then(Commands.literal("enter")
@@ -166,7 +170,7 @@ public final class AscarisCommand {
     }
 
     private static int showStatus(CommandSourceStack src, ServerPlayer target) {
-        int ticks = ((Pregnant) (Object) target).getAscaris();
+        int ticks = ((AscarisHost) (Object) target).getAscaris();
         int stage = AscarisInfectionController.stageOf(ticks);
         src.sendSuccess(() -> Component.literal("§d[蛔虫状态] §f" + target.getName().getString()
                 + " -> §e" + AscarisInfectionController.stageLabel(stage) + " §7(" + ticks + " tick)"), false);
@@ -174,8 +178,7 @@ public final class AscarisCommand {
     }
 
     private static int infect(CommandSourceStack src, ServerPlayer target, int stage) {
-        ((Pregnant) (Object) target).setAscaris(AscarisInfectionController.minTicksForStage(stage));
-        AscarisInfectionController.infectPlayer(target, stage, "§d[测试] 已设为 " + AscarisInfectionController.stageLabel(stage));
+        AscarisInfectionController.setStageForCommand(target, stage);
         src.sendSuccess(() -> Component.literal("§a已将 " + target.getName().getString() + " 设为 " + AscarisInfectionController.stageLabel(stage)), false);
         return 1;
     }
@@ -187,16 +190,16 @@ public final class AscarisCommand {
     }
 
     private static int expel(CommandSourceStack src, ServerPlayer target, int drugType) {
-        Pregnant p = (Pregnant) (Object) target;
-        if (AscarisInfectionController.stageOf(p.getAscaris()) < 3) {
+        AscarisHost p = (AscarisHost) (Object) target;
+        // 仅在没有感染时模拟Ⅲ期，已有感染按实际阶段服药。
+        if (p.getAscaris() <= 0) {
             p.setAscaris(AscarisInfectionController.STAGE_3_TICKS);
         }
-        AscarisInfectionController.administerDewormer(target, drugType, target);
-        return 1;
+        return AscarisInfectionController.administerDewormer(target, drugType, target) ? 1 : 0;
     }
 
     private static int openScan(ServerPlayer viewer, ServerPlayer target) {
-        ServerPlayNetworking.send(viewer, new XRayScanScreenPayload(ScanType.ABDOMEN, target.getId()));
+        ServerPlayNetworking.send(viewer, new XRayScanScreenPayload(target.getId()));
         return 1;
     }
 
@@ -306,8 +309,8 @@ public final class AscarisCommand {
     }
 
     private static int mountChest(ServerPlayer player) {
-        if (!org.cneko.justarod.scale.CuteScaleController.isSmallEnoughForChest(player)) {
-            org.cneko.justarod.scale.CuteScaleController.setCuteScaleImmediate(player, 0.38);
+        if (!CuteScaleController.isSmallEnoughForChest(player)) {
+            CuteScaleController.setCuteScaleImmediate(player, 0.38);
         }
         AscarisEntity nearest = findNearest(player);
         if (nearest == null) {
@@ -485,4 +488,3 @@ public final class AscarisCommand {
         return list.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(player))).orElse(null);
     }
 }
-

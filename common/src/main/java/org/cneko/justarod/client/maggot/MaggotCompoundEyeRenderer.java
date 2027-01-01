@@ -89,12 +89,12 @@ public final class MaggotCompoundEyeRenderer {
 
     public static boolean isCameraOverrideActive() {
         if (capturingAux) return true;
-        return MaggotClientState.hasHeadlessVision() && MaggotClientState.isPanorama360();
+        return MaggotClientState.hasCompoundVision() && MaggotClientState.isPanorama360();
     }
 
     public static boolean isFovOverrideActive() {
         if (capturingAux) return true;
-        return MaggotClientState.hasHeadlessVision();
+        return MaggotClientState.hasCompoundVision();
     }
 
     public static float yawOffset() {
@@ -107,7 +107,7 @@ public final class MaggotCompoundEyeRenderer {
             return Mth.clamp(basePitch * overridePitchScale, -16.0f, 16.0f);
         }
         // 真·360° 全景模式的主前视也保持水平地平线（或极轻倾角），保证前/左/右/后四张无缝衔接！
-        if (MaggotClientState.hasHeadlessVision() && MaggotClientState.isPanorama360()) {
+        if (MaggotClientState.hasCompoundVision() && MaggotClientState.isPanorama360()) {
             return 0.0f;
         }
         return basePitch;
@@ -126,7 +126,7 @@ public final class MaggotCompoundEyeRenderer {
             }
             return overrideFixedFov > 1.0f ? overrideFixedFov : 92.0f;
         }
-        if (MaggotClientState.hasHeadlessVision()) {
+        if (MaggotClientState.hasCompoundVision()) {
             if (MaggotClientState.isPanorama360()) {
                 return Mth.clamp((float) Math.toDegrees(2.0 * Math.atan(1.0 / aspect)), 35.0f, 115.0f);
             }
@@ -138,8 +138,8 @@ public final class MaggotCompoundEyeRenderer {
 
     /** 在主 renderLevel 之前捕获侧面/后方真实 3D 世界画面到离屏 TextureTarget */
     public static void captureBeforeMainLevel(GameRenderer gameRenderer, DeltaTracker deltaTracker) {
-        if (capturingAux || !MaggotClientState.hasHeadlessVision()) {
-            if (!MaggotClientState.hasHeadlessVision()) {
+        if (capturingAux || !MaggotClientState.hasCompoundVision()) {
+            if (!MaggotClientState.hasCompoundVision()) {
                 auxReadyLeft = false;
                 auxReadyRight = false;
                 auxReadyBack = false;
@@ -231,7 +231,7 @@ public final class MaggotCompoundEyeRenderer {
 
     /** 在主 renderLevel（及实体发光描边）完成后，合成最终的复眼后处理画面 */
     public static void applyCompositePostEffect(GameRenderer gameRenderer) {
-        if (capturingAux || !MaggotClientState.hasHeadlessVision()) return;
+        if (capturingAux || !MaggotClientState.hasCompoundVision()) return;
         if (!(gameRenderer instanceof LevelRenderHooks hooks)) return;
 
         Minecraft mc = Minecraft.getInstance();

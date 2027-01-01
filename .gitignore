@@ -18,3 +18,5 @@ neoforge/build/
 .kotlin/
 
 generated_images/
+**/logs/
+**/.architectury-transformer/

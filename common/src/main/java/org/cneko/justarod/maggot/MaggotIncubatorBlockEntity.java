@@ -46,7 +46,6 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
     private boolean hasEgg = false;
     private int progress = 0;
     private boolean contaminated = false;
-    private long powerBoostBuffer = 0L;
     @Nullable
     private UUID ownerUuid = null;
 
@@ -102,31 +101,6 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
         }
         sync();
         return true;
-    }
-
-    /**
-     * 接收来自蛆团温差反应堆 / 蓄电舱 / 生物神经索的恒温加热电力（每 10 FE 提供 +1 tick 额外孵化进度，最高 3 倍速）。
-     */
-    public long receivePowerBoost(long maxEnergy) {
-        if (!hasEgg || maxEnergy <= 0 || !(level instanceof ServerLevel sl)) return 0L;
-        long used = Math.min(maxEnergy, 20L);
-        powerBoostBuffer += used;
-        int extraTicks = (int) (powerBoostBuffer / 10L);
-        if (extraTicks > 0) {
-            powerBoostBuffer %= 10L;
-            this.progress = Math.min(MAX_PROGRESS, this.progress + extraTicks);
-            if (sl.getGameTime() % 10L == 0L) {
-                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                        worldPosition.getX() + 0.5, worldPosition.getY() + 0.72, worldPosition.getZ() + 0.5,
-                        2, 0.22, 0.14, 0.22, 0.01);
-            }
-            if (this.progress >= MAX_PROGRESS) {
-                hatchNow(sl);
-            } else if (this.progress % 20 == 0) {
-                sync();
-            }
-        }
-        return used;
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, MaggotIncubatorBlockEntity be) {

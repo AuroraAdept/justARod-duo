@@ -1,5 +1,6 @@
 package org.cneko.justarod.command;
 
+import org.cneko.justarod.config.JRConfig;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -19,7 +20,6 @@ import org.cneko.justarod.maggot.MaggotCookingController;
 import org.cneko.justarod.maggot.MaggotCookingPotBlockEntity;
 import org.cneko.justarod.maggot.MaggotCulinaryGacha;
 import org.cneko.justarod.maggot.MaggotDishItem;
-import org.cneko.justarod.maggot.MaggotEcologyController;
 import org.cneko.justarod.maggot.MaggotEntity;
 import org.cneko.justarod.maggot.MaggotPoseState;
 import org.cneko.justarod.packet.MaggotVisualEventPayload;
@@ -97,7 +97,6 @@ public final class MaggotCommand {
         root.then(Commands.literal("liquefy").executes(ctx -> liquefyNearest(ctx.getSource().getPlayerOrException())));
         root.then(Commands.literal("wound").executes(ctx -> woundNearest(ctx.getSource().getPlayerOrException())));
         root.then(Commands.literal("vigil").executes(ctx -> vigilNearest(ctx.getSource().getPlayerOrException())));
-        root.then(Commands.literal("brood").executes(ctx -> broodAtPlayer(ctx.getSource().getPlayerOrException())));
         root.then(Commands.literal("eye")
                 .executes(ctx -> setCompoundEyePreview(ctx.getSource().getPlayerOrException(), 2,
                         "§b已切换「宽视野 + 左右真实后视六边形副眼 + 3D 生熟度标注」复眼模式（/maggot eye 360 可切换真·360°全景）"))
@@ -141,12 +140,12 @@ public final class MaggotCommand {
         root.then(Commands.literal("status").executes(ctx -> showNearestStatus(ctx.getSource().getPlayerOrException())));
         root.then(Commands.literal("bag").executes(ctx -> openNearestBag(ctx.getSource().getPlayerOrException())));
         root.then(Commands.literal("cook")
-                .executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, false, false))
-                .then(Commands.literal("pot").executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, false, false)))
-                .then(Commands.literal("wild").executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), true, false, false)))
+                .executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, !JRConfig.isMaggotCookingEnabled(), false))
+                .then(Commands.literal("pot").requires(src -> JRConfig.isMaggotCookingEnabled()).executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, false, false)))
+                .then(Commands.literal("wild").requires(src -> JRConfig.isMaggotCookingEnabled()).executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), true, false, false)))
                 .then(Commands.literal("onsen").executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, true, false)))
-                .then(Commands.literal("campfire").executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, false, true)))
-                .then(Commands.literal("gacha")
+                .then(Commands.literal("campfire").requires(src -> JRConfig.isMaggotCookingEnabled()).executes(ctx -> showcaseCook(ctx.getSource().getPlayerOrException(), false, false, true)))
+                .then(Commands.literal("gacha").requires(src -> JRConfig.isMaggotCookingEnabled())
                         .executes(ctx -> showcaseCookGacha(ctx.getSource().getPlayerOrException(), MaggotCulinaryGacha.Rarity.UR))
                         .then(Commands.literal("r").executes(ctx -> showcaseCookGacha(ctx.getSource().getPlayerOrException(), MaggotCulinaryGacha.Rarity.R)))
                         .then(Commands.literal("sr").executes(ctx -> showcaseCookGacha(ctx.getSource().getPlayerOrException(), MaggotCulinaryGacha.Rarity.SR)))
@@ -249,7 +248,10 @@ public final class MaggotCommand {
             m.tame(player);
             m.setTrust(100);
         }
-        m.attachToHost(player, slot);
+        if (!m.attachToHost(player, slot)) {
+            player.sendOverlayMessage(Component.translatable("justarod.maggot.cling.full", JRConfig.maggotClingLimit()));
+            return 0;
+        }
         player.sendSystemMessage(Component.literal("§d已让最近的蛆娘贴贴到槽位：" + MaggotEntity.poseForSlot(slot).key()));
         return 1;
     }
@@ -274,7 +276,8 @@ public final class MaggotCommand {
                 MaggotEntity.CLING_LEFT_THIGH,
                 MaggotEntity.CLING_RIGHT_THIGH
         };
-        for (int i = 0; i < slots.length; i++) {
+        int attached = 0;
+        for (int i = 0; i < Math.min(slots.length, JRConfig.maggotClingLimit()); i++) {
             MaggotEntity m = JREntities.MAGGOT.create(level, EntitySpawnReason.COMMAND);
             if (m == null) continue;
             if (i % 2 == 0) {
@@ -286,9 +289,9 @@ public final class MaggotCommand {
             m.setTrust(100);
             m.setPos(player.getX(), player.getY(), player.getZ());
             level.addFreshEntity(m);
-            m.attachToHost(player, slots[i]);
+            if (m.attachToHost(player, slots[i])) attached++;
         }
-        player.sendSystemMessage(Component.literal("§d✦ 全身挂满！头顶 / 背后 / 左大腿 / 右大腿 4 只人工×野生蛆娘叠叠乐已就位！"));
+        player.sendSystemMessage(Component.literal("§d已让 " + attached + " 只蛆娘贴在你身上。"));
         return 1;
     }
 
@@ -416,17 +419,9 @@ public final class MaggotCommand {
         return 1;
     }
 
-    private static int broodAtPlayer(ServerPlayer player) {
-        Vec3 forward = player.getLookAngle().multiply(1, 0, 1);
-        if (forward.lengthSqr() < 0.01) forward = new Vec3(0, 0, 1);
-        Vec3 pos = player.position().add(forward.normalize().scale(2.0));
-        MaggotEcologyController.spawnCorpseBrood((ServerLevel) player.level(), pos);
-        return 1;
-    }
-
     private static int setCompoundEyePreview(ServerPlayer player, int modeParam, String feedback) {
         ServerPlayNetworking.send(player, new MaggotVisualEventPayload(
-                MaggotVisualEventPayload.EVENT_HEADLESS_VISION, -1, modeParam, 0));
+                MaggotVisualEventPayload.EVENT_COMPOUND_EYE, -1, modeParam, 0));
         player.sendSystemMessage(Component.literal(feedback));
         return 1;
     }
@@ -594,7 +589,7 @@ public final class MaggotCommand {
             dummy.getCookingSeasonings().add("gold");
         }
         dummy.setCookingChefUuid(player.getUUID());
-        ItemStack dish = MaggotDishItem.createDish(JRItems.Companion.getMAGGOT_SIMMER_SOUP(), dummy, MaggotDishItem.METHOD_SIMMER, rarity);
+        ItemStack dish = MaggotDishItem.createDish(JRItems.MAGGOT_SIMMER_SOUP, dummy, MaggotDishItem.METHOD_SIMMER, rarity);
         MaggotCulinaryGacha.playOpenPotReveal(level, player.blockPosition(), rarity, dish, player);
         if (!player.getInventory().add(dish)) {
             player.drop(dish, false);

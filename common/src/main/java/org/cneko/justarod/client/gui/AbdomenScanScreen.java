@@ -31,7 +31,7 @@ public class AbdomenScanScreen extends MedicalScanScreen {
 
     @Override
     protected void renderOrganLayers(GuiGraphicsExtractor g, int x, int y, float delta) {
-        int ticks = pregnantData.getAscaris();
+        int ticks = hostData.getAscaris();
         int stage = AscarisInfectionController.stageOf(ticks);
         float t = (targetEntity.tickCount + delta) / 20.0f;
 
@@ -245,7 +245,7 @@ public class AbdomenScanScreen extends MedicalScanScreen {
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         super.extractRenderState(context, mouseX, mouseY, delta);
         // 在扫描仪外框上下绘制清晰的非缩放医学读数面板
-        int ticks = pregnantData.getAscaris();
+        int ticks = hostData.getAscaris();
         int stage = AscarisInfectionController.stageOf(ticks);
         boolean hosted = isTargetHosted();
         String targetName = targetEntity.getDisplayName() != null ? targetEntity.getDisplayName().getString() : "目标";
@@ -281,7 +281,7 @@ public class AbdomenScanScreen extends MedicalScanScreen {
             sub = switch (stage) {
                 case 0 -> "未见寄生虫影 · 滚轮缩放 " + String.format("%.1fx", this.zoom);
                 case 1 -> "检出漂浮虫卵与微幼虫 · 早期服药可直清";
-                case 2 -> "检出移行幼虫群 · 建议及时驱虫";
+                case 2 -> "Ⅱ期 · 宝塔糖可排出一只迷你野生蛔虫娘";
                 case 3 -> "检出粉白成体！滚轮放大 · 宝塔糖可活体排出";
                 default -> "⚠ 严重肠梗阻！请立即服宝塔糖或阿苯达唑";
             };
@@ -292,7 +292,7 @@ public class AbdomenScanScreen extends MedicalScanScreen {
     }
 
     private boolean isTargetHosted() {
-        if (pregnantData.hasHostedAscaris()) return true;
+        if (hostData.hasHostedAscaris()) return true;
         return targetEntity == net.minecraft.client.Minecraft.getInstance().player
                 && org.cneko.justarod.client.ascaris.AscarisClientState.hasHostedAscaris();
     }

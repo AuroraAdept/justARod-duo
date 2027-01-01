@@ -21,7 +21,6 @@ import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.Justarod;
 import org.cneko.justarod.client.JRKeyBindings;
 import org.cneko.justarod.maggot.MaggotEntity;
-import org.cneko.justarod.packet.MaggotVisualEventPayload;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
@@ -31,7 +30,7 @@ import java.util.List;
  * 蛆娘第一人称感官入侵 HUD 引擎：
  * <ol>
  *   <li>创口寄居清创 · 活体血条：粉白半透明分节小蛆虫在红心条上拱爬、啃食发暗坏死组织并溅出暗红/粉白微粒；</li>
- *   <li>无头替身 · 复眼/腐胺视觉接管：四角半透明粉白肉膜纤毛滤镜 + 嗅觉新鲜度读数 + 侵入式少女低语；</li>
+ *   <li>复眼/腐胺视觉接管：四角半透明粉白肉膜纤毛滤镜 + 嗅觉新鲜度读数 + 侵入式少女低语；</li>
  *   <li>强制反刍投喂 · 温热黏稠糊屏与慢滑液滴；</li>
  *   <li>越界试吃死皮 · 暗红针刺微闪；</li>
  *   <li>满身 3~4 只贴贴 · 视口角落探出软糯扭动的粉白尾尖。</li>
@@ -66,8 +65,8 @@ public final class MaggotHud {
         int h = g.guiHeight();
         float time = (player.tickCount + mc.getDeltaTracker().getGameTimeDeltaPartialTick(false)) / 20.0f;
 
-        if (MaggotClientState.hasHeadlessVision()) {
-            renderHeadlessCompoundVision(g, mc.font, w, h, time);
+        if (MaggotClientState.hasCompoundVision()) {
+            renderCompoundVision(g, mc.font, w, h, time);
         }
 
         if (MaggotClientState.hasClingCornerVisual()) {
@@ -99,8 +98,8 @@ public final class MaggotHud {
         Component hint = Component.translatable(
                 "justarod.maggot.hud.cling_hint",
                 count,
-                JRKeyBindings.SLIME_BAG_KEY.getTranslatedKeyMessage(),
-                JRKeyBindings.PET_CANCEL_KEY.getTranslatedKeyMessage()
+                JRKeyBindings.CLING_KEY.getTranslatedKeyMessage(),
+                JRKeyBindings.CANCEL_KEY.getTranslatedKeyMessage()
         );
         int textW = font.width(hint);
         int padX = 6;
@@ -229,12 +228,12 @@ public final class MaggotHud {
      *   <li>模式 2（真·360° 全景）：顶部 360° 方位角引导条（后 ← 左 · 正前 · 右 → 后），方便玩家在全景中瞬间辨向。</li>
      * </ul>
      */
-    private static void renderHeadlessCompoundVision(GuiGraphicsExtractor g, Font font, int w, int h, float time) {
+    private static void renderCompoundVision(GuiGraphicsExtractor g, Font font, int w, int h, float time) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null || mc.level == null) return;
 
-        float weight = MaggotClientState.headlessWeight();
+        float weight = MaggotClientState.eyeWeight();
         if (weight <= 0.02f) return;
 
         if (MaggotClientState.isPanorama360()) {

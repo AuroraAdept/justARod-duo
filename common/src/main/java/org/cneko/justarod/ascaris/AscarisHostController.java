@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
-import org.cneko.justarod.entity.Pregnant;
+import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
@@ -46,14 +46,14 @@ public final class AscarisHostController {
     }
 
     public static boolean hasHostedAscaris(Player player) {
-        if (!(player instanceof Pregnant p)) return false;
+        if (!(player instanceof AscarisHost p)) return false;
         CompoundTag tag = p.getHostedAscarisNbt();
         return tag != null && !tag.isEmpty();
     }
 
     @Nullable
     public static CompoundTag getHostedTag(Player player) {
-        if (!(player instanceof Pregnant p)) return null;
+        if (!(player instanceof AscarisHost p)) return null;
         CompoundTag tag = p.getHostedAscarisNbt();
         return (tag == null || tag.isEmpty()) ? null : tag;
     }
@@ -91,7 +91,7 @@ public final class AscarisHostController {
         org.cneko.justarod.body.BodyWorld.exitVisitorsOfAscaris(ascaris, "body.ascaris.host_entered");
 
         // 若主人体内原本有野生感染，钻入的同时把野生寄生虫一口气赶出去！
-        Pregnant p = (Pregnant) (Object) host;
+        AscarisHost p = (AscarisHost) (Object) host;
         int prevWild = p.getAscaris();
 
         // 完整序列化保存个体状态
@@ -143,9 +143,8 @@ public final class AscarisHostController {
 
         if (prevWild > 0) {
             p.setAscaris(0);
-            host.removeEffect(org.cneko.justarod.effect.JREffects.Companion.getASCARIS_INFECTION_EFFECT());
-            BodyAscarisBridge.despawnForHost(level.getServer(), host.getUUID());
-            evictWildIntruderVisual(host, prevWild >= AscarisInfectionController.STAGE_2_TICKS);
+            host.removeEffect(org.cneko.justarod.effect.JREffects.ASCARIS_INFECTION_EFFECT);
+            expelWildIntruder(host, prevWild >= AscarisInfectionController.STAGE_2_TICKS);
         }
 
         String displayName = saved.getStringOr("CustomName", "粉白蛔虫娘");
@@ -169,11 +168,10 @@ public final class AscarisHostController {
         CompoundTag saved = getHostedTag(host);
         if (saved == null) return null;
 
-        Pregnant p = (Pregnant) (Object) host;
+        AscarisHost p = (AscarisHost) (Object) host;
         p.setHostedAscarisNbt(null);
 
         ServerLevel level = (ServerLevel) host.level();
-        BodyAscarisBridge.despawnForHost(level.getServer(), host.getUUID());
 
         AscarisEntity ascaris = JREntities.ASCARIS.create(level, EntitySpawnReason.EVENT);
         if (ascaris == null) return null;
@@ -235,7 +233,7 @@ public final class AscarisHostController {
             int obs = Math.min(100, saved.getIntOr("Obsession", 15) + 6);
             saved.putInt("Obsession", obs);
         }
-        evictWildIntruderVisual(host, spawnExpelledWorm);
+        expelWildIntruder(host, spawnExpelledWorm);
         syncHostSummaryToClient(host);
 
         String name = saved.getStringOr("CustomName", "粉白蛔虫娘");
@@ -292,7 +290,7 @@ public final class AscarisHostController {
         syncHostSummaryToClient(host);
     }
 
-    private static void evictWildIntruderVisual(ServerPlayer host, boolean spawnExpelledMiniWorm) {
+    static void expelWildIntruder(ServerPlayer host, boolean spawnExpelledMiniWorm) {
         ServerLevel level = (ServerLevel) host.level();
         Vec3 fwd = Vec3.directionFromRotation(0, host.getYRot());
         double ex = host.getX() + fwd.x * 1.1;
@@ -326,7 +324,7 @@ public final class AscarisHostController {
             }
         } else {
             // 早期生食虫卵被强行顶出：吐出一粒失活虫卵/粉白粒子团
-            var drop = host.spawnAtLocation(level, new ItemStack(JRItems.Companion.getASCARIS_EGG_CAPSULE()), 0.5f);
+            var drop = host.spawnAtLocation(level, new ItemStack(JRItems.ASCARIS_EGG_CAPSULE), 0.5f);
             if (drop != null) {
                 drop.setDeltaMovement(fwd.x * 0.45, 0.25, fwd.z * 0.45);
                 drop.setPickUpDelay(35);
@@ -440,7 +438,7 @@ public final class AscarisHostController {
                     }
                 } catch (IllegalArgumentException ignored) { }
             }
-            level.playSound(null, host.blockPosition(), JRSounds.SLIME_SWALLOW, SoundSource.PLAYERS, 0.55f, 1.25f);
+            level.playSound(null, host.blockPosition(), JRSounds.ASCARIS_SWALLOW, SoundSource.PLAYERS, 0.55f, 1.25f);
             level.sendParticles(PINK_DUST, host.getX(), host.getY() + 1.0, host.getZ(), 8, 0.3, 0.25, 0.3, 0.02);
             host.sendOverlayMessage(Component.literal("§d体内的粉白蛔虫娘替你中和并代消化了食物毒素（已转化为她的糖原~♡）"));
         }

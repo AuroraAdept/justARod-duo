@@ -1,7 +1,14 @@
 package org.cneko.justarod.client.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
+import org.cneko.justarod.Justarod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.tags.EntityTypeTags;
@@ -40,13 +47,8 @@ public final class MaggotClientState {
     private static boolean woundNonSterile = false;
     private static float woundWeight = 0f;
 
-    private static boolean headlessActive = false;
     private static int manualEyeMode = EYE_MODE_OFF;
-    private static int headlessStaleTicks = 0;
-    private static float headlessWeight = 0f;
-    private static int headlessTargetType = MaggotVisualEventPayload.HEADLESS_TARGET_NONE;
-    private static int headlessTargetDist = 0;
-    private static int headlessThoughtSeed = 0;
+    private static float eyeWeight = 0f;
     private static int odorTicker = 0;
 
     private static int regurgitateTicks = 0;
@@ -67,11 +69,27 @@ public final class MaggotClientState {
     public static void init() {
         ClientPlayNetworking.registerGlobalReceiver(MaggotVisualEventPayload.ID, (payload, context) ->
                 context.client().execute(() -> accept(payload)));
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> JRConfig.setServerCookwareOverride(null));
         ClientTickEvents.END_CLIENT_TICK.register(MaggotClientState::tick);
+    }
+
+    private static void syncCookingVisibility(int settings) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.hasSingleplayerServer()) return;
+        JRConfig.setServerCookwareOverride(settings);
+        var connection = mc.getConnection();
+        var tab = BuiltInRegistries.CREATIVE_MODE_TAB.getValue(Identifier.fromNamespaceAndPath(Justarod.MODID, "item_group"));
+        if (connection == null || tab == null || tab.getDisplayItems().isEmpty()) return;
+        var parameters = new CreativeModeTab.ItemDisplayParameters(connection.enabledFeatures(),
+                mc.player != null && mc.player.canUseGameMasterBlocks(), connection.registryAccess());
+        tab.buildContents(parameters);
+        CreativeModeTabs.searchTab().buildContents(parameters);
+        connection.updateSearchTrees();
     }
 
     private static void accept(MaggotVisualEventPayload p) {
         switch (p.eventType()) {
+            case MaggotVisualEventPayload.EVENT_COOKING_SETTING -> syncCookingVisibility(p.param());
             case MaggotVisualEventPayload.EVENT_WOUND_DEBRIDE_PULSE -> {
                 int dur = Math.max(24, p.param());
                 woundMaxTicks = Math.max(woundMaxTicks, dur);
@@ -83,7 +101,7 @@ public final class MaggotClientState {
                 }
                 woundNonSterile = (flags & 4) != 0;
             }
-            case MaggotVisualEventPayload.EVENT_HEADLESS_VISION -> {
+            case MaggotVisualEventPayload.EVENT_COMPOUND_EYE -> {
                 int modeParam = p.param();
                 if (modeParam == 2) {
                     // /maggot eye：开关模式 1（宽视野 + 左右真实后视六边形副眼）
@@ -93,22 +111,6 @@ public final class MaggotClientState {
                     manualEyeMode = (manualEyeMode == EYE_MODE_360) ? EYE_MODE_OFF : EYE_MODE_360;
                 } else if (modeParam == 4) {
                     manualEyeMode = EYE_MODE_OFF;
-                    headlessActive = false;
-                } else if (modeParam <= 0) {
-                    headlessActive = false;
-                } else {
-                    if (!headlessActive) {
-                        headlessThoughtSeed++;
-                    }
-                    headlessActive = true;
-                    headlessStaleTicks = 0;
-                    int packed = p.value();
-                    headlessTargetDist = packed & 0xFF;
-                    int nextType = (packed >> 8) & 0xF;
-                    if (nextType != headlessTargetType) {
-                        headlessTargetType = nextType;
-                        headlessThoughtSeed++;
-                    }
                 }
             }
             case MaggotVisualEventPayload.EVENT_REGURGITATE_SPLASH -> {
@@ -145,9 +147,9 @@ public final class MaggotClientState {
             resetAll();
             return;
         }
-        // X 键：当身上贴着蛆娘（且未被拆解视角/宠物指令/蛔虫尾缠消费）时，一键温柔放下所有蛆娘
+        // X 键：当身上贴着蛆娘（且未被蛔虫娘的按键操作占用）时，一键温柔放下所有蛆娘
         if (mc.screen == null && countLocalClinging(mc.player) > 0) {
-            while (JRKeyBindings.PET_CANCEL_KEY.consumeClick()) {
+            while (JRKeyBindings.CANCEL_KEY.consumeClick()) {
                 if (ClientPlayNetworking.canSend(MaggotActionPayload.ID)) {
                     ClientPlayNetworking.send(new MaggotActionPayload(MaggotActionPayload.ACTION_DETACH_ALL, -1, 0));
                 }
@@ -164,21 +166,15 @@ public final class MaggotClientState {
         }
         if (woundBiteTicks > 0) woundBiteTicks--;
 
-        boolean anyEye = headlessActive || manualEyeMode != EYE_MODE_OFF;
+        boolean anyEye = manualEyeMode != EYE_MODE_OFF;
         if (anyEye) {
-            if (headlessActive) {
-                headlessStaleTicks++;
-                if (headlessStaleTicks > 90) {
-                    headlessActive = false;
-                }
-            }
-            headlessWeight = Math.min(1.0f, headlessWeight + 0.12f);
+            eyeWeight = Math.min(1.0f, eyeWeight + 0.12f);
             if (++odorTicker >= 5) {
                 odorTicker = 0;
                 spawnCompoundEyeOdorTrails(mc);
             }
         } else {
-            headlessWeight = Math.max(0f, headlessWeight - 0.12f);
+            eyeWeight = Math.max(0f, eyeWeight - 0.12f);
             odorTicker = 0;
         }
 
@@ -236,12 +232,8 @@ public final class MaggotClientState {
         woundTicks = 0;
         woundBiteTicks = 0;
         woundWeight = 0f;
-        headlessActive = false;
         manualEyeMode = EYE_MODE_OFF;
-        headlessStaleTicks = 0;
-        headlessWeight = 0f;
-        headlessTargetType = MaggotVisualEventPayload.HEADLESS_TARGET_NONE;
-        headlessTargetDist = 0;
+        eyeWeight = 0f;
         odorTicker = 0;
         regurgitateTicks = 0;
         tasteBiteTicks = 0;
@@ -259,16 +251,13 @@ public final class MaggotClientState {
     public static boolean isWoundWild() { return woundWild; }
     public static boolean isWoundNonSterile() { return woundNonSterile; }
 
-    public static boolean hasHeadlessVision() { return headlessWeight > 0.01f; }
-    public static float headlessWeight() { return headlessWeight; }
+    public static boolean hasCompoundVision() { return eyeWeight > 0.01f; }
+    public static float eyeWeight() { return eyeWeight; }
     public static int activeEyeMode() {
         if (manualEyeMode != EYE_MODE_OFF) return manualEyeMode;
-        return headlessActive ? EYE_MODE_REAR : EYE_MODE_OFF;
+        return EYE_MODE_OFF;
     }
     public static boolean isPanorama360() { return activeEyeMode() == EYE_MODE_360; }
-    public static int headlessTargetType() { return headlessTargetType; }
-    public static int headlessTargetDist() { return headlessTargetDist; }
-    public static int headlessThoughtSeed() { return headlessThoughtSeed; }
 
     public static float regurgitateIntensity() {
         return regurgitateTicks <= 0 ? 0f : Mth.clamp(regurgitateTicks / (float) Math.max(1, regurgitateMaxTicks), 0f, 1f);
@@ -284,7 +273,7 @@ public final class MaggotClientState {
     public static int clingCount() { return clingCount; }
     public static int clingWildCount() { return clingWildCount; }
 
-    /** 供 SlimeDigestionBlurMixin 合并调用：温热反刍或创口寄居时的轻微失焦粘膜感 */
+    /** 供 CompanionVisionMixin 合并调用：温热反刍或创口寄居时的轻微失焦粘膜感 */
     public static float blur() {
         float b = 0f;
         float reg = regurgitateIntensity();

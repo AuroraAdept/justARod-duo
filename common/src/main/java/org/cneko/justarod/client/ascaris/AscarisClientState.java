@@ -128,8 +128,8 @@ public final class AscarisClientState {
                             lastPlayerYaw = mc.player.getYRot();
                             lastPlayerPitch = mc.player.getXRot();
                         }
-                        while (JRKeyBindings.PET_CANCEL_KEY.consumeClick()) { }
-                        while (JRKeyBindings.SLIME_STRUGGLE_KEY.consumeClick()) { }
+                        while (JRKeyBindings.CANCEL_KEY.consumeClick()) { }
+                        while (JRKeyBindings.STRUGGLE_KEY.consumeClick()) { }
                     }
                     wrapEntityId = p.entityId();
                     wrapMode = p.param();
@@ -160,9 +160,9 @@ public final class AscarisClientState {
                         neuralLastPitch = Float.NaN;
                         neuralSendTick = 0;
                         prevNeuralJump = mc.options.keyJump.isDown();
-                        while (JRKeyBindings.PET_CANCEL_KEY.consumeClick()) { }
-                        while (JRKeyBindings.SLIME_STRUGGLE_KEY.consumeClick()) { }
-                        while (JRKeyBindings.SLIME_DEVOUR_KEY.consumeClick()) { }
+                        while (JRKeyBindings.CANCEL_KEY.consumeClick()) { }
+                        while (JRKeyBindings.STRUGGLE_KEY.consumeClick()) { }
+                        while (JRKeyBindings.CRAWL_KEY.consumeClick()) { }
                     }
                     neuralLinked = true;
                     neuralEntityId = p.entityId();
@@ -185,10 +185,6 @@ public final class AscarisClientState {
                     bodyWarmthLastMode = bodyWarmthMode;
                 }
             }
-            case AscarisVisualEventPayload.EVENT_ENTRY_ANIM_SYNC ->
-                    org.cneko.justarod.client.event.BodyEntryClientAnimation.handleSync(p.entityId(), p.param(), p.value());
-            case AscarisVisualEventPayload.EVENT_ENTRY_VISITOR_SYNC ->
-                    org.cneko.justarod.client.event.BodyEntryClientAnimation.handleVisitorSync(p.entityId(), p.param(), p.value());
             case AscarisVisualEventPayload.EVENT_PHYSIOLOGY_SYNC -> {
                 if (p.entityId() < 0) {
                     physActive = false;
@@ -232,7 +228,6 @@ public final class AscarisClientState {
         if (manualLookCooldown > 0) manualLookCooldown--;
 
         // 体内 3D 进入演出期间平滑驱动本地访客位置与视角（零抖动）
-        org.cneko.justarod.client.event.BodyEntryClientAnimation.tickLocalVisitor(mc);
 
         // 0. 体内暖桃色体温呼吸微晕平滑淡入/淡出
         boolean insideBodyDim = mc.level.dimension().equals(BodyWorld.DIMENSION);
@@ -331,8 +326,8 @@ public final class AscarisClientState {
             // 3. 挣脱/松开按键监听
             if (mc.screen == null && wrapActiveTicks >= 12) {
                 boolean jumpNow = mc.options.keyJump.isDown();
-                boolean cancelKey = JRKeyBindings.PET_CANCEL_KEY.consumeClick();
-                boolean struggleKey = JRKeyBindings.SLIME_STRUGGLE_KEY.consumeClick();
+                boolean cancelKey = JRKeyBindings.CANCEL_KEY.consumeClick();
+                boolean struggleKey = JRKeyBindings.STRUGGLE_KEY.consumeClick();
 
                 if (wrapMode == AscarisEntity.WRAP_AFFECTIONATE) {
                     if (cancelKey || struggleKey) {
@@ -346,8 +341,8 @@ public final class AscarisClientState {
                 prevJumpDown = jumpNow;
             } else {
                 prevJumpDown = mc.options.keyJump.isDown();
-                while (JRKeyBindings.PET_CANCEL_KEY.consumeClick()) { }
-                while (JRKeyBindings.SLIME_STRUGGLE_KEY.consumeClick()) { }
+                while (JRKeyBindings.CANCEL_KEY.consumeClick()) { }
+                while (JRKeyBindings.STRUGGLE_KEY.consumeClick()) { }
             }
         } else {
             if (wrapVisualWeight > 0f) {
@@ -366,16 +361,16 @@ public final class AscarisClientState {
             return;
         }
         // X 断开神经视窗返回体内
-        if (JRKeyBindings.PET_CANCEL_KEY.consumeClick()) {
+        if (JRKeyBindings.CANCEL_KEY.consumeClick()) {
             ClientPlayNetworking.send(new AscarisActionPayload(AscarisActionPayload.ACTION_NEURAL_EXIT, 0));
             return;
         }
         // R 坐下 / 起身
-        if (JRKeyBindings.SLIME_STRUGGLE_KEY.consumeClick()) {
+        if (JRKeyBindings.STRUGGLE_KEY.consumeClick()) {
             ClientPlayNetworking.send(new AscarisActionPayload(AscarisActionPayload.ACTION_NEURAL_SIT, 0));
         }
         // G 钻 1 格缝爬行 / 恢复站立
-        if (JRKeyBindings.SLIME_DEVOUR_KEY.consumeClick()) {
+        if (JRKeyBindings.CRAWL_KEY.consumeClick()) {
             ClientPlayNetworking.send(new AscarisActionPayload(AscarisActionPayload.ACTION_NEURAL_CRAWL, 0));
         }
         // 空格 轻跳
@@ -445,7 +440,6 @@ public final class AscarisClientState {
         neuralLastYaw = Float.NaN;
         neuralLastPitch = Float.NaN;
         prevNeuralJump = false;
-        org.cneko.justarod.client.event.BodyEntryClientAnimation.clear();
         clearWrapSmooth();
     }
 
@@ -513,7 +507,7 @@ public final class AscarisClientState {
     public static int neuralHunger() { return neuralHunger; }
     public static int neuralHpPct() { return neuralHpPct; }
 
-    /** 供 SlimeDigestionBlurMixin 合并调用：缠绕入场与退场均随 wrapVisualWeight 丝滑过渡 */
+    /** 供 CompanionVisionMixin 合并调用：缠绕入场与退场均随 wrapVisualWeight 丝滑过渡 */
     public static float blur() {
         float b = 0f;
         if (hasWrapVisual()) {

@@ -1,6 +1,11 @@
 package org.cneko.justarod.maggot;
 
+import org.cneko.justarod.config.JRConfig;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.resource.conditions.v1.ResourceConditions;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import org.cneko.justarod.packet.MaggotVisualEventPayload;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -18,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -50,6 +56,13 @@ public final class MaggotCookingController {
     }
 
     public static void init() {
+        ResourceConditions.register(MaggotCookingCondition.TYPE);
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (ServerPlayNetworking.canSend(handler.player, MaggotVisualEventPayload.ID)) {
+                sender.sendPacket(new MaggotVisualEventPayload(MaggotVisualEventPayload.EVENT_COOKING_SETTING,
+                        -1, JRConfig.cookwareSettings(), 0));
+            }
+        });
         UseBlockCallback.EVENT.register(MaggotCookingController::onUseBlock);
     }
 
@@ -64,6 +77,15 @@ public final class MaggotCookingController {
                                                 net.minecraft.world.phys.BlockHitResult hit) {
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         BlockPos pos = hit.getBlockPos();
+        if (player.getItemInHand(hand).isEmpty() && level.getBlockState(pos).is(Blocks.WATER_CAULDRON)
+                && level instanceof ServerLevel server) {
+            MaggotEntity pet = findCookingMaggotAt(server, pos);
+            if (pet != null && pet.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
+                pet.accidents.rescue(server, player);
+                return InteractionResult.SUCCESS;
+            }
+        }
+        if (!JRConfig.isMaggotCookingEnabled()) return InteractionResult.PASS;
         MaggotCookingCompat.CookwareKind kind = MaggotCookingCompat.getActiveCookware(level, pos);
         if (!kind.isValid()) return InteractionResult.PASS;
 
@@ -116,45 +138,9 @@ public final class MaggotCookingController {
         return list.isEmpty() ? null : list.getFirst();
     }
 
-    /**
-     * 物理自动入锅检测：把活蛆娘直接推上去、保龄球滚进去、或者从上方扔进锅/炼药锅/营火/农夫乐事厨具时，
-     * 自动捕获进锅开始发抖挣扎！
-     */
+    /** 自动掉入始终走安全互动，只有明确的烹饪操作能制作料理。 */
     public static boolean tryCaptureNearbyHotCookware(ServerLevel level, MaggotEntity maggot) {
-        if (maggot.isBeingCooked() || maggot.isClinging() || maggot.getCookingEscapeCooldown() > 0) {
-            return false;
-        }
-        BlockPos feet = maggot.blockPosition();
-        BlockPos below = feet.below();
-        BlockPos candidate = null;
-
-        if (isAutoCaptureCookware(level, feet, maggot)) {
-            candidate = feet;
-        } else if (isAutoCaptureCookware(level, below, maggot)) {
-            candidate = below;
-        }
-        if (candidate == null) return false;
-
-        Player nearestPlayer = level.getNearestPlayer(maggot, 8.0);
-        return tryStartCooking(level, maggot, candidate, nearestPlayer);
-    }
-
-    private static boolean isAutoCaptureCookware(ServerLevel level, BlockPos pos, MaggotEntity maggot) {
-        MaggotCookingCompat.CookwareKind kind = MaggotCookingCompat.getActiveCookware(level, pos);
-        if (!kind.isValid()) return false;
-        // 避免和已占用厨具冲突；本模组炖锅若已有出锅成品待取走则先不吸新实体
-        if (findCookingMaggotAt(level, pos) != null) return false;
-        if (kind == MaggotCookingCompat.CookwareKind.JR_POT) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof MaggotCookingPotBlockEntity pot && !pot.getFinishedDish().isEmpty()) {
-                return false;
-            }
-        }
-        // 实体水平中心需贴近厨具口（半径 0.56 格内），防止路过旁边就被误吸
-        double dx = maggot.getX() - (pos.getX() + 0.5);
-        double dz = maggot.getZ() - (pos.getZ() + 0.5);
-        double dy = maggot.getY() - pos.getY();
-        return (dx * dx + dz * dz) <= 0.34 && dy >= -0.15 && dy <= 1.18;
+        return maggot.accidents.detect(level);
     }
 
     /** 将指定活体蛆娘正式投入厨具，进入发抖与挣扎状态！ */
@@ -177,11 +163,21 @@ public final class MaggotCookingController {
             }
         }
 
+        // 在改变贴身、坐下或锅内状态前完成检查，配方错误不会伤害蛆娘。
+        if (!JRConfig.isMaggotCookingEnabled()) {
+            if (!(level.getBlockEntity(cookwarePos) instanceof MaggotCookingPotBlockEntity pot)
+                    || !MaggotCookingCompat.isOnsenSeasoningCombo(pot.getSeasonings())
+                    || maggot.isWild() || !maggot.isTame()) {
+                if (chef instanceof ServerPlayer sp) {
+                    sp.sendOverlayMessage(Component.literal("§d请先加入牛奶和甜食，再带已驯服的粉白蛆娘来泡温泉。"));
+                }
+                return false;
+            }
+        }
         if (maggot.isClinging()) {
             maggot.detachFromHost(false);
         }
-        maggot.setOrderedToSit(false);
-        maggot.getNavigation().stop();
+        maggot.prepareForCookware();
         maggot.getCookingSeasonings().clear();
 
         // 若是本模组炖锅，继承锅内已加配菜并同步炖锅沸腾状态
@@ -208,7 +204,8 @@ public final class MaggotCookingController {
         maggot.setCookingTicks(0);
         maggot.setCookingDuration(duration);
         maggot.setCookingEscapeChecked(false);
-        maggot.setMoodState(MaggotEntity.MOOD_COOKING_STRUGGLE);
+        maggot.setMoodState(mode == MaggotEntity.COOK_MODE_ONSEN
+                ? MaggotEntity.MOOD_COOKING_ONSEN : MaggotEntity.MOOD_COOKING_STRUGGLE);
         maggot.setPoseState(MaggotPoseState.SIT);
         maggot.noPhysics = true;
         maggot.setNoGravity(true);
@@ -246,9 +243,9 @@ public final class MaggotCookingController {
                 case MaggotEntity.COOK_MODE_SKILLET ->
                         "§6滋啦——！活生生的「" + name + "」跌上了滚烫铁板，吓得疯狂发抖扑腾！（空手右键可把她拎出来救下）";
                 case MaggotEntity.COOK_MODE_CUTTING_BOARD ->
-                        "§e啪嗒！「" + name + "」被放上了砧板，缩成一团瑟瑟发抖盯着你……（手持厨刀/手术刀右键可活造刺身，空手右键放回）";
+                        "§e啪嗒！「" + name + "」被放上了砧板，缩成一团瑟瑟发抖盯着你……（手持厨刀/剑右键可活造刺身，空手右键放回）";
                 case MaggotEntity.COOK_MODE_ONSEN ->
-                        "§d扑通！「" + name + "」掉进了温热的牛奶甜汤里，一开始吓得直哆嗦……";
+                        "§d扑通！「" + name + "」舒舒服服地泡进了牛奶温泉，空手右键可以提前抱她出来。";
                 default ->
                         "§6扑通！活生生的「" + name + "」被直接丢进了沸腾的锅里，吓得抱紧锅沿拼命发抖挣扎！（空手右键可捞出营救）";
             };
@@ -259,14 +256,18 @@ public final class MaggotCookingController {
 
     /** 每 tick 驱动锅内活体蛆娘的发抖挣扎、粒子蒸汽、音效、越狱判定、温泉反转与最终出锅！ */
     public static void tickCookingMaggot(ServerLevel level, MaggotEntity maggot) {
+        if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
+            maggot.accidents.tickCauldron(level);
+            return;
+        }
         BlockPos pos = maggot.getCookingPotPos();
         if (pos == null) {
             maggot.clearCookingRuntimeState();
             return;
         }
         MaggotCookingCompat.CookwareKind kind = MaggotCookingCompat.getActiveCookware(level, pos);
-        if (!kind.isValid()) {
-            // 锅被打碎或下面的火熄灭了 -> 放她出来！
+        if (!kind.isValid() || (!JRConfig.isMaggotCookingEnabled() && maggot.getCookMode() != MaggotEntity.COOK_MODE_ONSEN)) {
+            // 烹饪被关闭、锅被打碎或下面的火熄灭了 -> 放她出来！
             rescueMaggot(level, maggot, null, false);
             return;
         }
@@ -285,7 +286,7 @@ public final class MaggotCookingController {
             faceEntityToward(maggot, watcher.getX(), watcher.getZ());
         }
 
-        // 砧板模式：停留在案板上无限瑟瑟发抖，等待玩家拿厨刀/手术刀切片，或空手抱走
+        // 砧板模式：停留在案板上无限瑟瑟发抖，等待玩家拿厨刀/剑切片，或空手抱走
         if (mode == MaggotEntity.COOK_MODE_CUTTING_BOARD) {
             maggot.setMoodState(MaggotEntity.MOOD_COOKING_STRUGGLE);
             maggot.setCookProgressInternal(35);
@@ -314,7 +315,7 @@ public final class MaggotCookingController {
         int progress = Mth.clamp((ticks * 100) / duration, 1, 100);
         maggot.setCookProgressInternal(progress);
 
-        boolean isOnsenRelax = (mode == MaggotEntity.COOK_MODE_ONSEN && progress >= 25);
+        boolean isOnsenRelax = mode == MaggotEntity.COOK_MODE_ONSEN;
         maggot.setMoodState(isOnsenRelax ? MaggotEntity.MOOD_COOKING_ONSEN : MaggotEntity.MOOD_COOKING_STRUGGLE);
 
         // 温泉泡澡反转瞬间演出！
@@ -322,8 +323,8 @@ public final class MaggotCookingController {
             level.playSound(null, pos, JRSounds.MAGGOT_PURE_CHIME, SoundSource.NEUTRAL, 0.85f, 1.32f);
             level.sendParticles(ParticleTypes.HEART, anchorX, anchorY + 0.85, anchorZ, 8, 0.28, 0.22, 0.28, 0.03);
             sendToChefOrWatcher(level, maggot, watcher,
-                    "§d♨ 反转！锅里的温热牛奶蜂蜜汤甜香扑鼻——" + maggot.getDisplayName().getString()
-                            + "不发抖了，眯着眼把炖锅当成温泉舒舒服服泡了起来！");
+                    "§d牛奶温泉甜香扑鼻，" + maggot.getDisplayName().getString()
+                            + "眯起眼睛，悠闲地晃起了尾巴。");
         }
 
         // 阶段实时弹幕风细节提示（15% / 45% / 75%）
@@ -477,7 +478,7 @@ public final class MaggotCookingController {
 
     /** 温泉泡澡反转彩蛋完成：她毫发无伤胖嘟嘟跳出锅外，还留下一碗顶级温泉奶冻（同样参与开锅抽卡！） */
     private static void finishOnsenBath(ServerLevel level, MaggotEntity maggot, BlockPos pos, @Nullable Player watcher) {
-        ItemStack pudding = MaggotDishItem.createDish(JRItems.Companion.getMAGGOT_ONSEN_PUDDING(), maggot, MaggotDishItem.METHOD_ONSEN);
+        ItemStack pudding = MaggotDishItem.createDish(JRItems.MAGGOT_ONSEN_PUDDING, maggot, MaggotDishItem.METHOD_ONSEN);
         MaggotCulinaryGacha.Rarity rarity = MaggotCulinaryGacha.readRarity(pudding);
         Player chef = resolveChefOrWatcher(level, maggot, watcher);
         deliverFinishedDish(level, pos, pudding);
@@ -486,6 +487,7 @@ public final class MaggotCookingController {
         maggot.clearCookingRuntimeState();
         maggot.setCookingEscapeCooldown(120);
         maggot.setCleanliness(100);
+        maggot.setSoot(MaggotAccidents.CLEAN);
         maggot.setHunger(100);
         maggot.setTrust(Math.min(100, maggot.getTrust() + 15));
         maggot.heal(maggot.getMaxHealth());
@@ -510,8 +512,8 @@ public final class MaggotCookingController {
         String method = (mode == MaggotEntity.COOK_MODE_SKILLET) ? MaggotDishItem.METHOD_SKILLET : MaggotDishItem.METHOD_SIMMER;
         ItemStack dish = MaggotDishItem.createDish(
                 mode == MaggotEntity.COOK_MODE_SKILLET
-                        ? JRItems.Companion.getMAGGOT_SKILLET_ROAST()
-                        : JRItems.Companion.getMAGGOT_SIMMER_SOUP(),
+                        ? JRItems.MAGGOT_SKILLET_ROAST
+                        : JRItems.MAGGOT_SIMMER_SOUP,
                 maggot, method);
         MaggotCulinaryGacha.Rarity rarity = MaggotCulinaryGacha.readRarity(dish);
         Player chef = resolveChefOrWatcher(level, maggot, watcher);
@@ -541,7 +543,7 @@ public final class MaggotCookingController {
         BlockPos pos = maggot.getCookingPotPos() != null ? maggot.getCookingPotPos() : maggot.blockPosition();
         maggot.setCookingChefUuid(player.getUUID());
         ItemStack sashimi = MaggotDishItem.createDish(
-                JRItems.Companion.getMAGGOT_LIVE_SASHIMI(), maggot, MaggotDishItem.METHOD_SASHIMI);
+                JRItems.MAGGOT_LIVE_SASHIMI, maggot, MaggotDishItem.METHOD_SASHIMI);
         MaggotCulinaryGacha.Rarity rarity = MaggotCulinaryGacha.readRarity(sashimi);
 
         dropBackpackSafely(level, maggot, pos);
@@ -571,7 +573,12 @@ public final class MaggotCookingController {
         }
         ServerLevel sl = (ServerLevel) maggot.level();
 
-        // 1. 持厨刀/手术刀/剑：砧板上直接一刀活造刺身；锅里则需潜行持刀强行捞切！
+        if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE || !JRConfig.isMaggotCookingEnabled()) {
+            if (stack.isEmpty()) rescueMaggot(sl, maggot, player, true);
+            return InteractionResult.SUCCESS;
+        }
+
+        // 1. 持厨刀/剑：砧板上直接一刀活造刺身；锅里则需潜行持刀强行捞切！
         if (MaggotCookingCompat.isCulinaryKnife(stack)
                 && (maggot.getCookMode() == MaggotEntity.COOK_MODE_CUTTING_BOARD
                 || player.isCrouching() || player.isShiftKeyDown())) {
@@ -593,6 +600,7 @@ public final class MaggotCookingController {
 
     public static void addSeasoningToCookingMaggot(ServerLevel level, MaggotEntity maggot, Player player,
                                                    ItemStack stack, String seasoning) {
+        if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE || !JRConfig.isMaggotCookingEnabled()) return;
         if (maggot.getCookingSeasonings().size() >= 4) {
             if (player instanceof ServerPlayer sp) {
                 sp.sendOverlayMessage(Component.literal("§e锅里调味料已经加满啦（最多 4 种）！"));
@@ -626,9 +634,13 @@ public final class MaggotCookingController {
 
     /** 把正在锅里发抖的活体蛆娘捞出来营救！ */
     public static void rescueMaggot(ServerLevel level, MaggotEntity maggot, @Nullable Player rescuer, boolean manualRescue) {
+        if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
+            maggot.accidents.rescue(level, manualRescue ? rescuer : null);
+            return;
+        }
         BlockPos pos = maggot.getCookingPotPos() != null ? maggot.getCookingPotPos() : maggot.blockPosition();
         int prevProg = maggot.getCookProgress();
-        boolean wasOnsen = maggot.getCookMode() == MaggotEntity.COOK_MODE_ONSEN && prevProg >= 25;
+        boolean wasOnsen = maggot.getCookMode() == MaggotEntity.COOK_MODE_ONSEN || !JRConfig.isMaggotCookingEnabled();
 
         clearPotActiveIfJrPot(level, pos);
         maggot.clearCookingRuntimeState();
@@ -657,6 +669,8 @@ public final class MaggotCookingController {
     /** 潜行 + 空碗右键活体蛆娘 -> 活捉进「活体碗装蛆娘」物品，保留全部状态！ */
     public static InteractionResult captureIntoLiveBowl(ServerLevel level, MaggotEntity maggot,
                                                         Player player, InteractionHand hand, ItemStack bowlStack) {
+        if (!JRConfig.allowLiveBowl() || !maggot.isAlive() || maggot.isDancing() || maggot.isBeingCooked()
+                || !bowlStack.is(Items.BOWL)) return InteractionResult.PASS;
         if (maggot.isClinging()) {
             maggot.detachFromHost(false);
         }
@@ -677,7 +691,7 @@ public final class MaggotCookingController {
         level.sendParticles(PINK_STEAM, maggot.getX(), maggot.getY() + 0.45, maggot.getZ(), 10, 0.25, 0.2, 0.25, 0.02);
         if (player instanceof ServerPlayer sp) {
             sp.sendOverlayMessage(Component.literal("§d啵！把活生生的「" + maggot.getDisplayName().getString()
-                    + "」装进了木碗里（还在微微蠕动发抖）——右键任意热锅/农夫乐事厨具即可直接下锅！"));
+                    + "」装进了木碗。右键普通地面可以让她出来。"));
         }
         maggot.discard();
         return InteractionResult.SUCCESS;

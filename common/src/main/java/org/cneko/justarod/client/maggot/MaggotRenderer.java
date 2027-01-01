@@ -1,13 +1,15 @@
 package org.cneko.justarod.client.maggot;
 
+import com.geckolib.cache.model.cuboid.GeoCube;
 import com.geckolib.constant.dataticket.DataTicket;
+import com.geckolib.renderer.layer.builtin.CustomBoneTextureGeoLayer;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.geckolib.model.GeoModel;
 import com.geckolib.renderer.GeoEntityRenderer;
 import com.geckolib.renderer.base.BoneSnapshots;
 import com.geckolib.renderer.base.GeoRenderState;
 import com.geckolib.renderer.base.RenderPassInfo;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -16,14 +18,12 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import org.cneko.justarod.Justarod;
+import org.cneko.justarod.maggot.MaggotAccidents;
 import org.cneko.justarod.maggot.MaggotEntity;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,17 +37,17 @@ import java.util.Map;
  */
 public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRenderer.State> {
 
+    private static final int CHARCOAL_TINT = 0xff403d46;
+    private static final int SOUL_TINT = 0xff34445a;
     private static final String[] TAIL_BONES = {"tail_0", "tail_1", "tail_2", "tail_3", "tail_4"};
     private static final String[] FLY_BONES = {"fly_0", "fly_1", "fly_2"};
 
-    /** 单个温差反应堆罐子内每帧最多渲染的满精度原版蛆娘数（埋在堆里的多余实体照常发电，不浪费 GPU 重叠绘制）。 */
-    private static final int MAX_VISIBLE_IN_REACTOR = 10;
-    private long lastReactorQuotaBucket = Long.MIN_VALUE;
-    private final IntOpenHashSet visibleReactorMaggotIds = new IntOpenHashSet();
 
     public static final class State extends EntityRenderState implements GeoRenderState {
         private final Map<DataTicket<?>, Object> data = new Reference2ObjectOpenHashMap<>();
         boolean wild = false;
+        int soot;
+        float reaction;
         boolean dancing;
         float visualScale = 1.0f;
         float tailPlumpScale = 1.0f;
@@ -63,8 +63,6 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
         float cookProgress = 0f;
         float moodPhase = 0f;
         boolean moving = false;
-        boolean reactorDuty = false;
-        boolean lightweightBones = false;
 
         @Override
         public <D> void addGeckolibData(DataTicket<D> dataTicket, D value) {
@@ -85,43 +83,44 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
     public MaggotRenderer(EntityRendererProvider.Context context) {
         super(context, new MaggotModel());
         this.shadowRadius = 0.36f;
+        withRenderLayer(new SootEye(this, "eye_left"));
+        withRenderLayer(new SootEye(this, "eye_right"));
+    }
+
+    @Override
+    public int getRenderColor(MaggotEntity pet, Void unused, float partialTick) {
+        int color = super.getRenderColor(pet, unused, partialTick);
+        return switch (pet.getSoot()) {
+            case MaggotAccidents.CHARCOAL -> ARGB.multiply(color, CHARCOAL_TINT);
+            case MaggotAccidents.SOUL -> ARGB.multiply(color, SOUL_TINT);
+            default -> color;
+        };
+    }
+
+    // The two existing eye bones use the original skin without the charcoal multiplier.
+    private static final class SootEye extends CustomBoneTextureGeoLayer<MaggotEntity, Void, State> {
+        SootEye(MaggotRenderer renderer, String bone) {
+            super(renderer, bone, MaggotModel.TEX_ART);
+        }
+
+        @Override public boolean shouldRenderBone(State state) { return state.soot != MaggotAccidents.CLEAN; }
+
+        @Override protected Identifier getTextureResource(State state) {
+            return state.wild ? MaggotModel.TEX_WILD : MaggotModel.TEX_ART;
+        }
+
+        @Override
+        public void renderCube(GeoCube cube, PoseStack pose, VertexConsumer vertices,
+                               int light, int overlay, int color, float u, float v) {
+            int eyeColor = (color | 0xff000000) == SOUL_TINT ? 0x68edff : 0xffffff;
+            super.renderCube(cube, pose, vertices, LightCoordsUtil.FULL_BRIGHT, overlay,
+                    (color & 0xff000000) | eyeColor, u, v);
+        }
     }
 
     @Override
     public State createRenderState(MaggotEntity animatable, Void unused) {
         return new State();
-    }
-
-    private void refreshReactorVisibleQuota(Minecraft mc) {
-        if (mc.level == null) return;
-        long bucket = mc.level.getGameTime() / 10L;
-        if (bucket == lastReactorQuotaBucket) return;
-        lastReactorQuotaBucket = bucket;
-        visibleReactorMaggotIds.clear();
-
-        // 按 12×12×12 区域分组，每个反应堆罐子稳定挑选最多 MAX_VISIBLE_IN_REACTOR 只满精度蛆娘渲染（零闪烁）
-        Long2ObjectOpenHashMap<List<MaggotEntity>> clusters = new Long2ObjectOpenHashMap<>();
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof MaggotEntity m && m.isAlive() && m.isOnReactorDuty()) {
-                long rx = Math.floorDiv(m.getBlockX(), 12);
-                long ry = Math.floorDiv(m.getBlockY(), 12);
-                long rz = Math.floorDiv(m.getBlockZ(), 12);
-                long key = ((rx & 0x1FFFFFL) << 42) | ((rz & 0x1FFFFFL) << 21) | (ry & 0x1FFFFFL);
-                clusters.computeIfAbsent(key, k -> new ArrayList<>()).add(m);
-            }
-        }
-        Comparator<MaggotEntity> stableOrder = Comparator
-                .<MaggotEntity>comparingInt(m -> (m.hasCustomName() ? 0 : 2) + (m.getFlavorType() == MaggotEntity.FLAVOR_GLOW ? 0 : 1))
-                .thenComparingInt(Entity::getId);
-        for (List<MaggotEntity> group : clusters.values()) {
-            if (group.size() > MAX_VISIBLE_IN_REACTOR) {
-                group.sort(stableOrder);
-            }
-            int limit = Math.min(group.size(), MAX_VISIBLE_IN_REACTOR);
-            for (int i = 0; i < limit; i++) {
-                visibleReactorMaggotIds.add(group.get(i).getId());
-            }
-        }
     }
 
     @Override
@@ -133,19 +132,6 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
                 && entity.getClingHostId() == mc.getCameraEntity().getId()) {
             return false; // 趴在本机玩家头顶时，第一人称防遮挡视线
         }
-        // 仅针对反应堆罐子内部集群做可见数量上限与视距优化；罐子外面 100% 保持原样不裁剪！
-        if (entity.isOnReactorDuty()) {
-            double dx = entity.getX() - camX;
-            double dy = entity.getY() - camY;
-            double dz = entity.getZ() - camZ;
-            if (dx * dx + dy * dy + dz * dz > 1296.0) { // > 36 格提前剔除
-                return false;
-            }
-            refreshReactorVisibleQuota(mc);
-            if (!visibleReactorMaggotIds.contains(entity.getId())) {
-                return false;
-            }
-        }
         return super.shouldRender(entity, frustum, camX, camY, camZ);
     }
 
@@ -153,13 +139,11 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
     public void captureDefaultRenderState(MaggotEntity animatable, Void unused, State state, float partialTick) {
         super.captureDefaultRenderState(animatable, unused, state, partialTick);
         state.wild = animatable.isWild();
+        state.soot = animatable.getSoot();
+        state.reaction = animatable.sootReactionTime(partialTick) - MaggotAccidents.TUMBLE_TICKS;
         state.dancing = animatable.isDancing();
         state.visualScale = animatable.getEffectiveScale();
-        state.reactorDuty = animatable.isOnReactorDuty();
-
-        // 仅在反应堆罐子内部关闭叠层阴影和次级微骨骼；罐子外面的蛆娘 100% 保持满血原版画质与特效！
-        state.shadowRadius = state.reactorDuty ? 0.0f : (0.36f * Mth.clamp(state.visualScale, 0.5f, 1.5f));
-        state.lightweightBones = state.reactorDuty;
+        state.shadowRadius = (0.36f * Mth.clamp(state.visualScale, 0.5f, 1.5f));
 
         state.hideFlies = animatable.isWild() && !animatable.hasActiveFlies();
         state.glowing = animatable.getFlavorType() == MaggotEntity.FLAVOR_GLOW;
@@ -167,26 +151,15 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
         state.cookMode = animatable.getCookMode();
         state.moodPhase = animatable.tickCount + partialTick;
 
-        if (!state.lightweightBones) {
-            state.tailPlumpScale = animatable.getTailPlumpScale();
-            state.tailBounceY = animatable.getTailBounceY(partialTick);
-            state.tailSwayX = animatable.getTailSwayX(partialTick);
-            state.stomachContent = animatable.getStomachContent();
-            state.feedingSurface = animatable.getFeedingSurface();
-            state.liquefyProgress = animatable.getLiquefyProgress() / 100.0f;
-            state.cookProgress = animatable.getCookProgress() / 100.0f;
-            state.moving = animatable.getDeltaMovement().horizontalDistanceSqr() > 0.0005
-                    || animatable.getPoseState() == org.cneko.justarod.maggot.MaggotPoseState.CRAWL;
-        } else {
-            state.tailPlumpScale = 1.0f;
-            state.tailBounceY = 0.0f;
-            state.tailSwayX = 0.0f;
-            state.stomachContent = MaggotEntity.STOMACH_EMPTY;
-            state.feedingSurface = MaggotEntity.FEED_NONE;
-            state.liquefyProgress = 0.0f;
-            state.cookProgress = 0.0f;
-            state.moving = false;
-        }
+        state.tailPlumpScale = animatable.getTailPlumpScale();
+        state.tailBounceY = animatable.getTailBounceY(partialTick);
+        state.tailSwayX = animatable.getTailSwayX(partialTick);
+        state.stomachContent = animatable.getStomachContent();
+        state.feedingSurface = animatable.getFeedingSurface();
+        state.liquefyProgress = animatable.getLiquefyProgress() / 100.0f;
+        state.cookProgress = animatable.getCookProgress() / 100.0f;
+        state.moving = animatable.getDeltaMovement().horizontalDistanceSqr() > 0.0005
+                || animatable.getPoseState() == org.cneko.justarod.maggot.MaggotPoseState.CRAWL;
         if (state.glowing) {
             state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
         }
@@ -197,20 +170,6 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
         super.adjustModelBonesForRender(renderPassInfo, snapshots);
         State state = renderPassInfo.renderState();
         if (state.dancing) return; // 舞蹈已包含尾巴、呆毛和表情的关键帧
-
-        // 反应堆集群/中远距轻量化骨骼快速路径：完整保留原版 32/35 骨高精度模型与 GeckoLib 主动画，
-        // 仅省略每帧数十次字符串查表与次级微表情/弹簧/胃波脚本（洗净隐藏飞虫仍照常生效）
-        if (state.lightweightBones
-                && state.cookMode == MaggotEntity.COOK_MODE_NONE
-                && state.mood != MaggotEntity.MOOD_SQUASHED
-                && state.mood != MaggotEntity.MOOD_LIQUEFYING) {
-            if (state.hideFlies) {
-                for (String flyBone : FLY_BONES) {
-                    snapshots.ifPresent(flyBone, snap -> snap.setScale(0.0f, 0.0f, 0.0f));
-                }
-            }
-            return;
-        }
 
         float t = state.moodPhase;
 
@@ -286,7 +245,7 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
             }
         }
 
-        // 3. 猎奇反差心情与趴附进食（趴蛋糕 / 趴玩家胸口舔伤口 / 趴断肢）程序化骨骼演出
+        // 3. 猎奇反差心情与趴附进食（趴蛋糕 / 趴玩家胸口舔伤口）程序化骨骼演出
         applyUncannyMoodBones(state, snapshots);
         applySurfaceFeedingBones(state, snapshots);
     }
@@ -300,8 +259,8 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
         float t = state.moodPhase;
         float thrust = Mth.sin(t * 1.8f);
 
-        if (feed == MaggotEntity.FEED_CAKE || feed == MaggotEntity.FEED_PART) {
-            // 伏趴在蛋糕/断肢上方：GeckoLib 负 rotX = 前倾/低头！抵消 crawl 的抬头后把整张脸朝下埋进奶油/断肢里节奏啃食
+        if (feed == MaggotEntity.FEED_CAKE) {
+            // 伏趴在蛋糕上方：GeckoLib 负 rotX = 前倾/低头！抵消 crawl 的抬头后把整张脸朝下埋进奶油里节奏啃食
             snapshots.ifPresent("hips", snap -> snap.setTranslateY(snap.getTranslateY() - 0.65f));
             snapshots.ifPresent("body", snap -> snap.setRotX(snap.getRotX() - 0.44f - 0.05f * thrust));
             snapshots.ifPresent("head", snap -> {
@@ -600,6 +559,25 @@ public class MaggotRenderer extends GeoEntityRenderer<MaggotEntity, MaggotRender
                 });
             }
         }
+        if (state.soot != MaggotAccidents.CLEAN && state.reaction >= 0
+                && state.reaction < MaggotAccidents.REACTION_TICKS) {
+            applySootReaction(snapshots, state.reaction);
+        }
+    }
+
+    private static void applySootReaction(BoneSnapshots snapshots, float t) {
+        // Sit dazed, check the soot, blink twice and shake off the loose ash.
+        float lookDown = Mth.clamp((t - 5f) / 8f, 0, 1) * Mth.clamp((32f - t) / 7f, 0, 1);
+        float blink = Math.min(1f, Math.min(Math.abs(t - 17f), Math.abs(t - 24f)) * 0.6f);
+        float shake = Mth.sin(t * 1.84f) * Mth.clamp((t - 29f) / 5f, 0, 1) * Mth.clamp((46f - t) / 6f, 0, 1);
+        snapshots.ifPresent("head", snap -> {
+            snap.setRotX(snap.getRotX() - 0.52f * lookDown);
+            snap.setRotZ(snap.getRotZ() + 0.10f * lookDown + 0.19f * shake);
+        });
+        snapshots.ifPresent("body", snap -> snap.setRotY(snap.getRotY() + 0.22f * shake));
+        snapshots.ifPresent("ahoge", snap -> snap.setRotZ(snap.getRotZ() - 0.34f * shake));
+        snapshots.ifPresent("eye_left", snap -> snap.setScale(snap.getScaleX(), snap.getScaleY() * (0.08f + 0.92f * blink), snap.getScaleZ()));
+        snapshots.ifPresent("eye_right", snap -> snap.setScale(snap.getScaleX(), snap.getScaleY() * (0.08f + 0.92f * blink), snap.getScaleZ()));
     }
 
     @Override

@@ -1,6 +1,5 @@
 package org.cneko.justarod.packet;
 
-import org.cneko.justarod.client.gui.ScanType;
 
 import static org.cneko.justarod.Justarod.MODID;
 
@@ -10,7 +9,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
-public record XRayScanScreenPayload(ScanType scanType, int targetEntityId)
+public record XRayScanScreenPayload(int targetEntityId)
         implements CustomPacketPayload {
 
     public static final CustomPacketPayload.Type<XRayScanScreenPayload> ID =
@@ -18,14 +17,6 @@ public record XRayScanScreenPayload(ScanType scanType, int targetEntityId)
 
     public static final StreamCodec<RegistryFriendlyByteBuf, XRayScanScreenPayload> CODEC =
             StreamCodec.composite(
-                    // ScanType -> String
-                    ByteBufCodecs.STRING_UTF8.map(
-                            ScanType::fromId,
-                            ScanType::getId
-                    ),
-                    XRayScanScreenPayload::scanType,
-
-                    // Entity ID
                     ByteBufCodecs.INT,
                     XRayScanScreenPayload::targetEntityId,
 

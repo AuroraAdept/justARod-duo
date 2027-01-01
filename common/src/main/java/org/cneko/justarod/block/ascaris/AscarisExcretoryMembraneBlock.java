@@ -17,7 +17,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.cneko.justarod.body.BodyWorld;
-import org.cneko.justarod.entity.Pregnant;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,26 +66,14 @@ public class AscarisExcretoryMembraneBlock extends AscarisMembraneBlock {
             sp.removeEffect(eff);
         }
 
-        boolean easedPhysiology = false;
-        if (insideBody && sp instanceof Pregnant p) {
-            if (p.getExcretion() > 0) {
-                p.setExcretion(Math.max(0, p.getExcretion() - 6000));
-                easedPhysiology = true;
-            }
-            if (p.getFatigue() > 0) {
-                p.setFatigue(Math.max(0, p.getFatigue() - 6000));
-                easedPhysiology = true;
-            }
-        }
-
         LAST_DETOX_TICK.put(sp.getUUID(), now);
         sl.playSound(null, pos, SoundEvents.BUBBLE_COLUMN_BUBBLE_POP, SoundSource.BLOCKS, 0.7f, 1.25f);
         sl.sendParticles(AQUA_DUST, sp.getX(), sp.getY() + 1.0, sp.getZ(), 14, 0.4, 0.5, 0.4, 0.04);
         sl.sendParticles(ParticleTypes.BUBBLE_POP, pos.getX() + 0.5, pos.getY() + 0.9, pos.getZ() + 0.5, 6, 0.3, 0.2, 0.3, 0.02);
 
-        if (!harmful.isEmpty() || easedPhysiology) {
+        if (!harmful.isEmpty()) {
             sp.sendOverlayMessage(Component.literal(insideBody
-                    ? "§b借助 H 形排泄管膜完成了渗透净化，负面状态与倦意一扫而空~"
+                    ? "§b借助 H 形排泄管膜完成了渗透净化，负面状态一扫而空~"
                     : "§b排泄管膜渗出清凉体液，清除了你身上的负面状态~"));
         } else {
             sp.sendOverlayMessage(Component.literal("§b冰凉清澈的排泄管膜拂过手心，你目前很健康~"));

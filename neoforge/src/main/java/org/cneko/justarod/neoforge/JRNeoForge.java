@@ -6,7 +6,6 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
-import org.cneko.justarod.ComponentBinding;
 import org.cneko.justarod.Justarod;
 import org.cneko.justarod.client.JustarodClient;
 
@@ -21,13 +20,16 @@ public class JRNeoForge {
         // 执行通用初始化（common 里 Fabric 风格的直接注册此时全部合法）。
         // 客户端初始化依赖通用注册的产物（JREntities 等），一并放在此处之后执行。
         modEventBus.addListener(this::onRegister);
-        modEventBus.addListener(org.cneko.justarod.neoforge.energy.NeoForgeEnergyBridge::onRegisterCapabilities);
 
-        // 26.1.2：组件绑定必须等数据包标签加载完成（FMLCommonSetupEvent 早于数据加载，
-        // 会抛 "Missing tag ...is_fire" 并留下 element == null 的半成品条目）。
-        // 因此放在服务器启动后绑定，并紧接着做一次资源重载，让配方管理器重新解析模组配方。
-        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class,
-                event -> ComponentBinding.bindAndReload(event.getServer()));
+        // Some Forgified Fabric API builds leave custom items unbound during recipe loading.
+        // Only retry if needed, using the server's complete lookup (including damage type tags).
+        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, event -> {
+            if (org.cneko.justarod.item.JRItems.ASCARIS_BELL.builtInRegistryHolder().areComponentsBound()) return;
+            var server = event.getServer();
+            var pending = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(server.registryAccess());
+            for (var components : pending) components.apply();
+            server.reloadResources(server.getWorldData().getDataConfiguration().dataPacks().getEnabled());
+        });
     }
 
     private void onRegister(RegisterEvent event) {
@@ -37,7 +39,6 @@ public class JRNeoForge {
         initialized = true;
 
         Justarod.init();
-        org.cneko.justarod.neoforge.energy.NeoForgeEnergyBridge.initPlatformBridge();
         if (FMLEnvironment.getDist().isClient()) {
             JustarodClient.init();
         }

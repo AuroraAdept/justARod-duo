@@ -1,53 +1,102 @@
-# 只是根棍子
-> `JustARod` by @CSNeko
+# JustARod · 蛔虫娘与蛆娘
 
-这是[More_end_rod](https://github.com/CSneko/More_end_rod/)模组的续作，但是需要toNeko作为前置，你可以将其理解为toNeko的附属模组喵
+这是基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作的本地精简版，版本号为 `1.5.4-duo`。保留两位角色与她们的配套玩法，移除了其他主题内容和蛆娘工业系统。
 
-你需要在 `Minecraft 26.1.2` 运行本模组，支持以下加载器：
+## 安装
 
-- **Fabric**：需要安装 [Fabric API](https://modrinth.com/mod/fabric-api)、[Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) 以及 [toNeko](https://modrinth.com/mod/tonekomod) 作为前置哦
-- **NeoForge**：需要安装 [Forgified Fabric API](https://modrinth.com/mod/forgified-fabric-api)、[Kotlin for Forge](https://modrinth.com/mod/kotlin-for-forge) 以及 toNeko 的 NeoForge 版本作为前置哦（构建说明见下方）
+使用 **Minecraft 26.1.2 和 Java 25**。按加载器选择下表中的一个安装包，将它和同平台的前置模组一起放入游戏实例的 `mods` 目录。下表列出构建所用的版本。
 
-喜欢这个模组的话记得把star点上(｢・ω・)｢
+| 加载器 | 安装包 | 前置模组 |
+| --- | --- | --- |
+| Fabric Loader 0.19.4 | [Fabric 版](fabric/build/libs/JustARod-fabric-1.5.4-duo.jar) | Fabric API `0.155.2+26.1.2`、GeckoLib `5.5.2` |
+| NeoForge 26.1.2.99 | [NeoForge 版](neoforge/build/libs/JustARod-neoforge-1.5.4-duo.jar) | Forgified Fabric API `0.155.2+26.1.2+3.5.5`、GeckoLib `5.5.2` |
 
-可以来[爱发电](https://afdian.com/a/cccry)支持作者获取整合包哦
+无需安装 toNeko、Kotlin 运行库或能源 API。Fabric 端可选装 Mod Menu 打开配置界面。
 
-# 构建
+**建议新建世界。** 精简版沿用原版的模组 ID `justarod`，请勿与原版一起加载。旧存档中的已删除实体、方块和物品可能丢失。尝试迁移前请备份整个存档，在副本上测试。
 
-本项目使用 [Architectury](https://github.com/architectury) 多加载器结构：
+## 保留的玩法
 
+- **蛔虫娘**保留感染、检查、驱虫、驯服、寄宿、尾缠和体内探访。体内区域所需的体腔细胞和组织方块也一并保留。
+- **蛆娘**保留人工粉白和野生灰白两种形态，以及孵化、驯服、贴贴、背包、收纳罐、木碗携带、厨具意外、温泉泡澡和双人舞。完整烹饪默认关闭。
+- **孵化**可以手持蛆卵潜行右键地面，也可以在培养箱中手动喂食。培养箱没有供电接口和通电加速。反应堆、发电、储能、冷却和机器自动化均已移除。
+
+## 驱虫与预防
+
+在蛔虫感染Ⅱ期服用宝塔糖，会立即清除感染并排出一只体型为 55% 的迷你野生蛔虫娘。给她喂一次甜食就能驯服。Ⅱ期服用阿苯达唑片则只清除感染。Ⅰ期两种药都直接清除感染，Ⅲ期和Ⅳ期仍会排出成体。
+
+宝塔糖提供 **1 小时**蛔虫感染防护，阿苯达唑片提供 **2 小时**。健康时也能提前服用。再次服药时，取当前剩余时间和新药防护时长中较长的一个，时长不累加。
+
+防护期间，生食、虫卵胶囊和尾缠都无法引发感染。胶囊仍会消耗，想主动感染可以等防护结束，或在有权限时使用 `/effect clear @s justarod:ascaris_protection`。测试指令 `/ascaris infect 2` 仍可直接设置Ⅱ期。
+
+## 木碗携带与厨具意外
+
+**潜行并拿空碗右键蛆娘**可以带走一只，右键普通地面放出。生存模式会返还空碗。名字、驯服关系、体型、清洁度、烟灰和冷却随身保留，背包里的物品掉在原地。
+
+- **冷水炼药锅**可以清洗蛆娘。将碗里的她放进冷水锅，或让她自己走进水中。洗净消耗一层水，也可以直接用海绵、湿海绵或水桶右键她。
+- **加热的装水炼药锅**会让她自行跳出。掉进去和用碗放进去的效果相同。空手右键她或锅就能提前抱出，增加最多 3 点信任。移走热源、倒掉水或拆锅也会结束这次意外。
+- **点燃的营火**会把她弹起来，在空旷平地上约高 2 格、远 3～5 格。她落地翻滚，坐下来低头眨眼、抖灰。普通营火熏成炭黑，灵魂营火带蓝光和蓝火星。清洁度降低 20 点，清洗或泡完温泉后恢复原色。翻滚不攻击周围生物。
+- 脱险后，未驯服的蛆娘会跑开，已驯服的会找主人，有空位才会贴上来。每次热水或营火意外后有 30 秒冷却。即使开启完整烹饪，自动掉入也不会产出伤害蛆娘的料理。
+
+热水锅以 11 秒为完整进度。入锅时抽取一次逃脱时间，存档保留结果。下表为到达各进度时已经跳出的累计概率，按是否驯服区分，灰白和粉白两种外观使用相同规则。
+
+| 状态 | 20%（2.2 秒） | 40%（4.4 秒） | 60%（6.6 秒） | 80%（8.8 秒） |
+| --- | --- | --- | --- | --- |
+| 未驯服 | 50% | 100% | 100% | 100% |
+| 已驯服 | 6.25% | 25% | 56.25% | 100% |
+
+## 蛆娘泡澡
+
+1. 将田园铜边炖锅放在点燃的营火等热源上方。
+2. 右键加入一桶牛奶，再加入蜂蜜、糖、甜浆果或粉白营养凝胶中的一种。
+3. 让已驯服的粉白蛆娘贴在身上，空手右键炖锅。也可以用碗直接放入，或让她自己掉进准备好的炖锅。中途可以空手右键抱她出来。
+4. 等约 11 秒，她会恢复生命、饱食和清洁度，增加最多 15 点信任。右键炖锅领取温泉奶冻。
+
+只有已驯服的粉白蛆娘能泡牛奶温泉。默认关闭完整烹饪，浓汤、煎排、刺身和盛宴拼盘从创造栏与搜索中隐藏，拼盘配方停用。旧物品保留。
+
+温泉奶冻不再抽到生成幼体的词条，旧奶冻上的该词条也会失效。即使重新开启烹饪，其他料理原来的幼体奖励也只会给一颗蛆卵，可自行选择是否孵化。
+
+## 蛆娘数量和配置
+
+在模组配置界面或游戏实例的 `config/justarod.json` 中调整。配置文件采用下表中的完整键名。升级时自动补齐缺少的设置。切换完整烹饪、木碗携带或厨具意外后重启游戏或服务器，联机以服务器设置为准。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `maggot.cooking` | `false` | 设为 `true` 可恢复完整烹饪、配方和创造栏物品 |
+| `maggot.live_bowl` | `true` | 允许用空碗携带蛆娘并在创造栏显示碗装蛆娘。关闭后仍可放出旧碗里的蛆娘 |
+| `maggot.cookware_accidents` | `true` | 控制热水脱逃、营火弹飞和自动掉进炖锅泡澡。关闭后仍可主动泡澡、洗灰 |
+| `maggot.natural_spawn` | `true` | 设为 `false` 可同时关闭野外刷新和腐肉生成 |
+| `maggot.spawn_radius` | `64` | 从候选生成点计算的检查半径，单位为格 |
+| `maggot.spawn_limit` | `2` | 附近未驯服且未命名的野生蛆娘数量达到此值时停止生成 |
+| `maggot.spawn_cooldown_minutes` | `20` | 同一维度、检查半径内两次自然生成的最短间隔，单位为分钟 |
+| `maggot.cling_limit` | `2` | 每名玩家同时贴身的蛆娘数量，支持 0～4，可在四个常规位置之间换位 |
+
+沼泽、红树林沼泽和黑森林的自然生成权重从 6 降为 1，每次只出现一只。生物死亡不再生成蛆娘。玩家附近在堆肥桶或泥巴等合适位置放置至少 12 秒的腐肉，每堆至少 2 个，每 5 秒有 1% 概率生成一只。只有生成成功才扣除 2 个腐肉。野外和腐肉共用数量限制及冷却，重进世界不会清空冷却。
+
+数量限制只影响新生成，不会清理现有蛆娘。手动孵化、从收纳罐放出和指令召唤不受自然生成限制。已驯服、已命名和人工孵化的蛆娘不占野生名额。
+
+## 快速体验
+
+| 操作 | 效果 |
+| --- | --- |
+| `/ascaris spawn tamed` | 召唤已驯服的蛔虫娘 |
+| `/ascaris enter mouth` | 从口部进入附近蛔虫娘的体内区域 |
+| `/ascaris chest` | 缩小自己，依附在蛔虫娘胸前 |
+| `/ascaris chest reset` | 恢复正常体型并解除依附 |
+| `/maggot pair` | 并排召唤两种形态的蛆娘 |
+| `/maggot dance` | 在前方空地启动双人舞 |
+| `B` 和 `X` | 默认分别用于管理贴贴的蛆娘和放下身上的蛆娘 |
+
+配置文件为 `config/justarod.json`。`inside_body.enabled` 控制体内探访，`ascaris.yandere` 控制蛔虫娘的病娇行为。
+
+## 构建与验证
+
+安装 JDK 25 后，在项目根目录用 PowerShell 执行以下命令。
+
+```powershell
+.\gradlew.bat build :common:verifyMixins
 ```
-common/    平台无关代码（编译时面向 Fabric API）
-fabric/    Fabric 加载器入口
-neoforge/  NeoForge 加载器入口（运行时由 Forgified Fabric API 提供 Fabric API）
-```
 
-```bash
-./gradlew build          # 构建全部
-./gradlew :fabric:build      # 只构建 Fabric
-./gradlew :neoforge:build    # 只构建 NeoForge
-./gradlew runClient      # Fabric 开发客户端
-./gradlew :neoforge:runClient # NeoForge 开发客户端（如已配置）
-```
+构建包含 Fabric 服务端 GameTest 和 Mixin 目标校验。完整安装包位于 `fabric/build/libs` 和 `neoforge/build/libs`。带有 `-thin` 或 `-sources` 后缀的文件不用于安装。
 
-产物位于 `fabric/build/libs/JustARod-fabric-<版本>.jar` 与 `neoforge/build/libs/JustARod-neoforge-<版本>.jar`。
-
-> 注意：`libs/toneko-neoforge-*-awfix.jar` 是 toNeko NeoForge 版的本地修补版
-> （移除了其 `architectury.common.json` 中与 Loom 冲突的 accessWidener 键），
-> 仅用于 NeoForge 开发运行时，详见 `libs/README.md`。
-
-
-可以来[爱发电](https://afdian.com/a/cccry)支持作者获取整合包哦
-
-# 如何使用
-
-录制蛆娘双人舞时，站在平地上，面向一片空地输入 `/maggot dance`。人工粉白和野生灰白蛆娘会在前方约 2.6 格并排面向你，半秒后同步跳舞 8 秒，定格半秒后自动退场。演出不播放音乐。
-
-身体拆卸玩法、按键与拍摄指令见 [身体拆卸说明](docs/body-disassembly.md)。
-
-反向驯服玩法、荒诞感配置和临时拍摄指令见 [反向驯服说明](docs/reverse-taming.md)。
-
-# 已经替大家把猫猫草服了喵~
-
-## 恰个小广子
-如果你也想自己开服务器的话呢，这边有家低价稳定易上手的服务商喵，他们家的服务器带宽还是很高的喵，而且对于内存也不吝啬，对于MC这种很吃单核心CPU的游戏也非常友好喵。无论是小服务器还是大服务器，都可以来试试哦。点击这里 -> [木桶面板](https://pm.mutong1.com/minecraft)，使用优惠码csneko可以享受超级折扣喵。
+原作者为 CrystalNeko，许可证见 [LICENSE.txt](LICENSE.txt)。

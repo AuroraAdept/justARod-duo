@@ -1,48 +1,11 @@
 {
-  "man": {
-    "category": "voice",
-    "sounds": [
-      {
-        "name": "justarod:man",
-        "stream": true
-      }
-    ]
-  },
-  "slime_swallow": {
+  "ascaris_swallow": {
     "category": "neutral",
-    "subtitle": "subtitles.justarod.slime_swallow",
+    "subtitle": "subtitles.justarod.ascaris_swallow",
     "sounds": [
       {
-        "name": "justarod:slime_swallow",
+        "name": "justarod:ascaris_swallow",
         "stream": false
-      }
-    ]
-  },
-  "doll_squeeze": {
-    "subtitle": "subtitles.justarod.doll_squeeze",
-    "sounds": [
-      {
-        "name": "justarod:doll_squeeze",
-        "stream": false
-      }
-    ]
-  },
-  "pet_purr": {
-    "subtitle": "subtitles.justarod.pet_purr",
-    "sounds": [
-      {
-        "name": "minecraft:entity.cat.purr",
-        "type": "event"
-      }
-    ]
-  },
-  "pet_neko_voice": {
-    "subtitle": "subtitles.justarod.pet_neko_voice",
-    "sounds": [
-      {
-        "name": "toneko:item/bazooka/meow/meow1",
-        "pitch": 1.1,
-        "volume": 0.7
       }
     ]
   },
@@ -306,120 +269,6 @@
     "subtitle": "subtitles.justarod.maggot_voice_get_up",
     "sounds": [
       "justarod:maggot/voice/gray/get_up_0"
-    ]
-  },
-  "body_womb_ambience": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_womb_ambience",
-    "sounds": [
-      {
-        "name": "justarod:body/womb_ambience_0",
-        "stream": false
-      },
-      {
-        "name": "justarod:body/womb_ambience_1",
-        "stream": false
-      }
-    ]
-  },
-  "body_womb_heartbeat": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_womb_heartbeat",
-    "sounds": [
-      {
-        "name": "justarod:body/womb_heartbeat",
-        "stream": false
-      }
-    ]
-  },
-  "body_womb_contraction": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_womb_contraction",
-    "sounds": [
-      {
-        "name": "justarod:body/womb_contraction",
-        "stream": false
-      }
-    ]
-  },
-  "body_cervix_dilate": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_cervix_dilate",
-    "sounds": [
-      {
-        "name": "justarod:body/cervix_dilate",
-        "stream": false
-      }
-    ]
-  },
-  "body_lung_inhale": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_lung_inhale",
-    "sounds": [
-      {
-        "name": "justarod:body/lung_inhale",
-        "stream": false
-      }
-    ]
-  },
-  "body_lung_exhale": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_lung_exhale",
-    "sounds": [
-      {
-        "name": "justarod:body/lung_exhale",
-        "stream": false
-      }
-    ]
-  },
-  "body_lung_cough": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_lung_cough",
-    "sounds": [
-      {
-        "name": "justarod:body/lung_cough",
-        "stream": false
-      }
-    ]
-  },
-  "body_vocal_hum": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_vocal_hum",
-    "sounds": [
-      {
-        "name": "justarod:body/vocal_hum",
-        "stream": false
-      }
-    ]
-  },
-  "body_bladder_drip": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_bladder_drip",
-    "sounds": [
-      {
-        "name": "justarod:body/bladder_drip",
-        "stream": false
-      }
-    ]
-  },
-  "body_bladder_contract": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_bladder_contract",
-    "sounds": [
-      {
-        "name": "justarod:body/bladder_contract",
-        "stream": false
-      }
-    ]
-  },
-  "body_urination_stream": {
-    "category": "ambient",
-    "subtitle": "subtitles.justarod.body_urination_stream",
-    "sounds": [
-      {
-        "name": "justarod:body/urination_stream",
-        "stream": false
-      }
     ]
   }
 }

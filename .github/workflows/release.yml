@@ -1,4 +1,4 @@
-name: Release Build & JiJ Bundles
+name: Release Build
 
 on:
   release:
@@ -49,14 +49,7 @@ jobs:
           chmod +x gradlew
           ./gradlew :fabric:shadowJar :neoforge:shadowJar --no-daemon
 
-      - name: Build Modrinth JiJ bundled JARs
-        run: |
-          python3 scripts/bundle_jij.py \
-            --out-dir build/release-bundles \
-            --manifest-md build/release-bundles/bundle-manifest.md
-          cat build/release-bundles/bundle-manifest.md
-
-      - name: Upload standard & JiJ bundled JARs to GitHub Release
+      - name: Upload standard JARs to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
@@ -65,6 +58,4 @@ jobs:
           gh release upload "$TAG" \
             "fabric/build/libs/JustARod-fabric-${MOD_VER}.jar" \
             "neoforge/build/libs/JustARod-neoforge-${MOD_VER}.jar" \
-            "build/release-bundles/JustARod-fabric-${MOD_VER}-bundled.jar" \
-            "build/release-bundles/JustARod-neoforge-${MOD_VER}-bundled.jar" \
             --clobber
