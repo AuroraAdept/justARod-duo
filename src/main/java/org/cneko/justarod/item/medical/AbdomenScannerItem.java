@@ -17,6 +17,7 @@ import net.minecraft.world.item.TooltipFlag;
 
 import net.minecraft.world.level.Level;
 import org.cneko.justarod.packet.XRayScanScreenPayload;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.function.Consumer;
 
@@ -36,6 +37,7 @@ public final class AbdomenScannerItem extends Item {
     }
 
     private InteractionResult scan(Player user, Player target) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         if (user instanceof ServerPlayer viewer) {
             user.level().playSound(null, target.blockPosition(), SoundEvents.UI_BUTTON_CLICK.value(),
                     SoundSource.PLAYERS, 0.5f, 1.4f);

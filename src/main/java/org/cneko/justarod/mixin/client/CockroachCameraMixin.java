@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.client.roach.CockroachClientState;
 import org.cneko.justarod.roach.CockroachEntity;
 import org.cneko.justarod.scale.CuteScaleController;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -69,7 +70,7 @@ public abstract class CockroachCameraMixin {
     private void justarod$cockroachJumpscareShake(BlockGetter level, Entity camEntity, boolean detached,
                                                 boolean reverse, float pt, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || mc.level == null || camEntity != mc.player || detached) {
+        if (!JRConfig.roachEnabled() || mc.player == null || mc.level == null || camEntity != mc.player || detached) {
             return;
         }
         Camera self = (Camera) (Object) this;

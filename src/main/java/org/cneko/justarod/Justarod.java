@@ -19,6 +19,7 @@ import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.block.JRBlockEntities;
 import org.cneko.justarod.block.JRBlocks;
 import org.cneko.justarod.config.JRConfig;
+import org.cneko.justarod.config.ModuleRecipeCondition;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.item.JRItems;
@@ -44,6 +45,7 @@ public final class Justarod {
         bus.addListener(this::playerAttributes);
         JRPackets.init();
         MaggotCookingCondition.init();
+        ModuleRecipeCondition.init();
     }
 
     private void register(RegisterEvent event) {
@@ -68,7 +70,9 @@ public final class Justarod {
 
     private void spawnPlacements(SpawnPlacementRegisterEvent event) {
         event.register(JREntities.MAGGOT, SpawnPlacements.Type.ON_GROUND, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                Mob::checkMobSpawnRules, SpawnPlacementRegisterEvent.Operation.REPLACE);
+                (type, level, reason, pos, random) -> JRConfig.allowWildMaggots()
+                        && Mob.checkMobSpawnRules(type, level, reason, pos, random),
+                SpawnPlacementRegisterEvent.Operation.REPLACE);
     }
 
     private void playerAttributes(EntityAttributeModificationEvent event) {

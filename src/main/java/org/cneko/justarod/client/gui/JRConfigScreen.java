@@ -27,8 +27,11 @@ public final class JRConfigScreen extends Screen {
     private static final ConfigBuilder CONFIG = JRConfig.CONFIG_BUILDER;
     private final Screen parent;
     private final Map<String, List<String>> groups = new LinkedHashMap<>();
+    // Keep edits local until Save. The server can override the active values without changing the local file.
+    private final Map<String, Boolean> moduleEdits = new LinkedHashMap<>();
     private final Set<String> collapsed = new HashSet<>();
     private final List<Label> labels = new ArrayList<>();
+    private boolean savedModules;
     private int first, count, visible, left, right, inputWidth;
     private record Label(String text, Tooltip hint, int y) {}
 
@@ -79,6 +82,11 @@ public final class JRConfigScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable(PREFIX + "button.quit"), b -> onClose())
                 .bounds(mid - 5 - buttonWidth, y, buttonWidth, 20).build());
         addRenderableWidget(Button.builder(Component.translatable(PREFIX + "button.apply"), b -> {
+            if (!moduleEdits.isEmpty()) {
+                moduleEdits.forEach((key, value) -> CONFIG.getConfig().set(key, value));
+                moduleEdits.clear();
+                savedModules = true;
+            }
             JRConfig.save();
             rebuildWidgets();
         }).bounds(mid + 5, y, buttonWidth, 20).build());
@@ -91,15 +99,22 @@ public final class JRConfigScreen extends Screen {
         int available = Math.max(0, x - left - 14);
         String label = font.width(name) <= available ? name.getString()
                 : font.substrByWidth(name, Math.max(0, available - font.width("…"))).getString() + "…";
-        // The Tooltip overload wraps both languages, including explicit line breaks in the comment.
+        boolean module = key.startsWith("modules.");
+        var details = module ? Component.translatable(PREFIX + "hint." + key).append("\n")
+                .append(Component.translatable(PREFIX + "modules.hint", toggle(activeModule(key))))
+                : Component.literal(entry.comment);
         Tooltip hint = Tooltip.create(Component.empty().append(name).append("\n")
                 .append(Component.literal(key).withStyle(ChatFormatting.GRAY)).append("\n")
-                .append(Component.literal(entry.comment).withStyle(ChatFormatting.LIGHT_PURPLE)));
+                .append(details.withStyle(ChatFormatting.LIGHT_PURPLE)));
         labels.add(new Label(label, hint, y));
-        if (entry.value instanceof Boolean enabled) {
-            var button = Button.builder(toggle(enabled), b -> {
-                boolean next = !Boolean.TRUE.equals(CONFIG.getExist(key).value);
-                CONFIG.getConfig().set(key, next);
+        if (module || entry.value instanceof Boolean) {
+            boolean stored = entry.value instanceof Boolean value ? value : (Boolean) CONFIG.get(key).value;
+            var button = Button.builder(toggle(moduleEdits.getOrDefault(key, stored)), b -> {
+                boolean next = module ? !moduleEdits.getOrDefault(key, stored)
+                        : !Boolean.TRUE.equals(CONFIG.getExist(key).value);
+                if (!module) CONFIG.getConfig().set(key, next);
+                else if (next == stored) moduleEdits.remove(key);
+                else moduleEdits.put(key, next);
                 b.setMessage(toggle(next));
             }).bounds(x, y, inputWidth, 20).build();
             button.setTooltip(hint);
@@ -112,6 +127,15 @@ public final class JRConfigScreen extends Screen {
             box.setTooltip(hint);
             addRenderableWidget(box);
         }
+    }
+
+    private static boolean activeModule(String key) {
+        return switch (key) {
+            case "modules.ascaris" -> JRConfig.ascarisEnabled();
+            case "modules.maggot" -> JRConfig.maggotEnabled();
+            case "modules.roach" -> JRConfig.roachEnabled();
+            default -> throw new IllegalArgumentException(key);
+        };
     }
 
     private static Component toggle(boolean enabled) {
@@ -148,7 +172,10 @@ public final class JRConfigScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
-        g.drawCenteredString(font, title, width / 2, 11, 0xffedbcff);
+        g.drawCenteredString(font, title, width / 2, 5, 0xffedbcff);
+        String notice = !moduleEdits.isEmpty() ? "pending" : savedModules ? "saved" : "restart";
+        g.drawCenteredString(font, Component.translatable(PREFIX + "modules." + notice), width / 2, 17,
+                moduleEdits.isEmpty() ? 0xffe4dfed : 0xffffdf88);
         int bottom = TOP + Math.min(visible, count) * ROW;
         g.fill(left - 6, TOP - 4, right + 6, bottom, 0x7b181025);
         if (visible < count) {
@@ -166,6 +193,7 @@ public final class JRConfigScreen extends Screen {
 
     @Override
     public void onClose() {
+        moduleEdits.clear();
         if (minecraft != null) minecraft.setScreen(parent);
     }
 }

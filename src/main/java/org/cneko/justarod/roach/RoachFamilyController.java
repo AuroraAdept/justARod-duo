@@ -25,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisHostController;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.packet.CockroachVisualEventPayload;
 import org.cneko.justarod.packet.JRPackets;
 import org.cneko.justarod.sound.JRSounds;
@@ -635,7 +636,8 @@ public final class RoachFamilyController {
 
     /** 《病娇蛔虫娘》跨界吃醋彩蛋：检测到寄居或同行蛔虫娘时触发双姐妹吃醋吐槽。 */
     public static int tryAscarisCrossover(ServerPlayer player, boolean force) {
-        if (!(player.level() instanceof ServerLevel sl)) {
+        // A staged demonstration can bypass proximity and cooldowns only.
+        if (!JRConfig.roachEnabled() || !JRConfig.ascarisEnabled() || !(player.level() instanceof ServerLevel sl)) {
             return 0;
         }
         AwayTracker tracker = trackers.computeIfAbsent(player.getUUID(), id -> new AwayTracker());

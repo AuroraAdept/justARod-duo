@@ -21,6 +21,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.cneko.justarod.config.JRConfig;
 
 /** 放好甜食诱饵后粘住野生蟑螂娘。曲奇被粘住时，附近的绯缎会赶来解救。 */
 public class RoachGlueTrapBlock extends Block {
@@ -48,7 +49,7 @@ public class RoachGlueTrapBlock extends Block {
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
         ItemStack stack = player.getItemInHand(hand);
-        if (state.getValue(BAITED) || !ChestRoachController.isSweetTreat(stack)) {
+        if (!JRConfig.roachEnabled() || state.getValue(BAITED) || !ChestRoachController.isSweetTreat(stack)) {
             return InteractionResult.PASS;
         }
         if (level instanceof ServerLevel sl) {
@@ -68,7 +69,7 @@ public class RoachGlueTrapBlock extends Block {
 
     @Override
     public void entityInside(BlockState state, Level level, BlockPos pos, Entity entity) {
-        if (level.isClientSide || !state.getValue(BAITED)) {
+        if (level.isClientSide || !JRConfig.roachEnabled() || !state.getValue(BAITED)) {
             return;
         }
         if (entity instanceof CockroachEntity roach && !roach.isTame()

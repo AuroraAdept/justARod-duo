@@ -17,6 +17,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.cneko.justarod.effect.JREffects;
+import org.cneko.justarod.config.JRConfig;
 
 /**
  * 粉白虫蜕（蜕皮产物）：
@@ -37,6 +38,7 @@ public class AscarisMoltItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (!JRConfig.ascarisEnabled()) return InteractionResultHolder.pass(stack);
         if (level.isClientSide) {
             return new InteractionResultHolder<>(InteractionResult.SUCCESS, player.getItemInHand(hand));
         }

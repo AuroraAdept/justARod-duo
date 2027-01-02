@@ -18,6 +18,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import org.cneko.justarod.JRNbtBridge;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.effect.JREffects;
 import org.jetbrains.annotations.Nullable;
 
@@ -181,6 +182,7 @@ public class MaggotDishItem extends Item {
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+        if (!JRConfig.maggotEnabled()) return stack;
         CompoundTag tag = JRNbtBridge.itemData(stack);
         MaggotCulinaryGacha.Rarity rarity = MaggotCulinaryGacha.readRarity(stack);
         List<MaggotCulinaryGacha.Trait> traits = MaggotCulinaryGacha.readTraits(stack);

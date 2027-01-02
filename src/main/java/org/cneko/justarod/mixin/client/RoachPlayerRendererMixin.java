@@ -9,6 +9,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.roach.CockroachEntity;
 import org.cneko.justarod.scale.CuteScaleController;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +21,7 @@ public abstract class RoachPlayerRendererMixin {
     @Inject(method = "getRenderOffset(Lnet/minecraft/client/player/AbstractClientPlayer;F)Lnet/minecraft/world/phys/Vec3;",
             at = @At("HEAD"), cancellable = true)
     private void justarod$lapOffset(AbstractClientPlayer player, float partialTick, CallbackInfoReturnable<Vec3> cir) {
-        if (player.getVehicle() instanceof CockroachEntity roach
+        if (JRConfig.roachEnabled() && player.getVehicle() instanceof CockroachEntity roach
                 && (roach.isLapPillowActive() || roach.isRestingOnOwnerLap())) {
             cir.setReturnValue(Vec3.ZERO);
         }
@@ -30,7 +31,7 @@ public abstract class RoachPlayerRendererMixin {
             at = @At("HEAD"), cancellable = true)
     private void justarod$lapRotations(AbstractClientPlayer player, PoseStack poses, float age, float bodyYaw,
                                        float partialTick, CallbackInfo ci) {
-        if (!(player.getVehicle() instanceof CockroachEntity roach)
+        if (!JRConfig.roachEnabled() || !(player.getVehicle() instanceof CockroachEntity roach)
                 || (!roach.isLapPillowActive() && !roach.isRestingOnOwnerLap())) return;
 
         PlayerModel<?> model = ((PlayerRenderer) (Object) this).getModel();

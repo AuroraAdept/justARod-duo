@@ -280,8 +280,7 @@ public class AbdomenScanScreen extends MedicalScanScreen {
         } else {
             sub = switch (stage) {
                 case 0 -> "未见寄生虫影 · 滚轮缩放 " + String.format("%.1fx", this.zoom);
-                case 1 -> "检出漂浮虫卵与微幼虫 · 早期服药可直清";
-                case 2 -> "Ⅱ期 · 宝塔糖可排出一只迷你野生蛔虫娘";
+                case 1, 2 -> "两药均可清除 · 宝塔糖防护 1 小时，阿苯达唑片 2 小时";
                 case 3 -> "检出粉白成体！滚轮放大 · 宝塔糖可活体排出";
                 default -> "⚠ 严重肠梗阻！请立即服宝塔糖或阿苯达唑";
             };

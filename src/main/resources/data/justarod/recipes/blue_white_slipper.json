@@ -18,5 +18,10 @@
   "result": {
     "item": "justarod:blue_white_slipper",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:roach_enabled"
+    }
+  ]
 }

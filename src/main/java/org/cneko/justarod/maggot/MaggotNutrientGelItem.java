@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import org.cneko.justarod.config.JRConfig;
 
 /**
  * 粉白营养凝胶：蛆娘消化腐肉与有机垃圾后提纯产出的软糯高营养甜点，食用可清除中毒/饥饿并获得短暂生命恢复。
@@ -23,6 +24,7 @@ public class MaggotNutrientGelItem extends Item {
 
     @Override
     public ItemStack finishUsingItem(ItemStack stack, Level level, LivingEntity entity) {
+        if (!JRConfig.maggotEnabled()) return stack;
         ItemStack result = super.finishUsingItem(stack, level, entity);
         if (!level.isClientSide) {
             entity.removeEffect(MobEffects.POISON);

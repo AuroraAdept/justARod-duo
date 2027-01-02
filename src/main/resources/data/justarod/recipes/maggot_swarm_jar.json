@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:maggot_swarm_jar",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:maggot_enabled"
+    }
+  ]
 }

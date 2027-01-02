@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:albendazole",
     "count": 2
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:ascaris_enabled"
+    }
+  ]
 }

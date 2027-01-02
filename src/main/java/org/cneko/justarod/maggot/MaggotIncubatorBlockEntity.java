@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.JRNbtBridge;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
@@ -62,7 +63,7 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
     }
 
     public boolean insertEgg(@Nullable Player player) {
-        if (hasEgg) return false;
+        if (!JRConfig.maggotEnabled() || hasEgg) return false;
         this.hasEgg = true;
         this.progress = 0;
         this.contaminated = false;
@@ -77,12 +78,13 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
     }
 
     public void markContaminated() {
+        if (!JRConfig.maggotEnabled()) return;
         this.contaminated = true;
         setChanged();
     }
 
     public boolean boostIncubation(int amount, @Nullable Player player) {
-        if (!hasEgg) return false;
+        if (!JRConfig.maggotEnabled() || !hasEgg) return false;
         if (player != null && this.ownerUuid == null) {
             this.ownerUuid = player.getUUID();
         }
@@ -100,7 +102,7 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, MaggotIncubatorBlockEntity be) {
-        if (!(level instanceof ServerLevel sl) || !be.hasEgg) return;
+        if (!JRConfig.maggotEnabled() || !(level instanceof ServerLevel sl) || !be.hasEgg) return;
         be.progress++;
         if (be.progress % 20 == 0) {
             sl.sendParticles(PINK_DUST, pos.getX() + 0.5, pos.getY() + 0.52, pos.getZ() + 0.5,
@@ -117,6 +119,7 @@ public class MaggotIncubatorBlockEntity extends BlockEntity {
     }
 
     public void hatchNow(ServerLevel level) {
+        if (!JRConfig.maggotEnabled() || !hasEgg) return;
         boolean dirtyFlora = this.contaminated;
         this.hasEgg = false;
         this.progress = 0;

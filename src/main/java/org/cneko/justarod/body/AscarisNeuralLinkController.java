@@ -15,6 +15,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import org.cneko.justarod.ascaris.AscarisEntity;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.packet.AscarisActionPayload;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.jetbrains.annotations.Nullable;
@@ -62,6 +63,7 @@ public final class AscarisNeuralLinkController {
 
     /** 从粉白蛔虫娘体内围咽神经环开启跨维度神经视窗 */
     public static boolean startLink(ServerPlayer player) {
+        if (!JRConfig.isInsideBodyEnabled()) return false;
         if (player == null || !player.isAlive() || !player.level().dimension().equals(BodyWorld.DIMENSION)) {
             return false;
         }
@@ -169,7 +171,7 @@ public final class AscarisNeuralLinkController {
         JRPackets.send(player, new AscarisVisualEventPayload(
                 AscarisVisualEventPayload.EVENT_NEURAL_LINK, -1, 0, 0));
 
-        if (returnInsideBody && player.isAlive()) {
+        if (returnInsideBody && player.isAlive() && JRConfig.isInsideBodyEnabled()) {
             ServerLevel body = server.getLevel(BodyWorld.DIMENSION);
             if (body != null && BodyRegionData.get(server).visit(player.getUUID()) != null) {
                 if (!BodyWorld.teleport(player, body, session.returnX, session.returnY, session.returnZ,
@@ -201,7 +203,7 @@ public final class AscarisNeuralLinkController {
         player.setCamera(player);
         player.setGameMode(session.previousGameMode);
         ServerLevel body = server.getLevel(BodyWorld.DIMENSION);
-        if (body != null && BodyRegionData.get(server).visit(player.getUUID()) != null) {
+        if (JRConfig.isInsideBodyEnabled() && body != null && BodyRegionData.get(server).visit(player.getUUID()) != null) {
             BodyWorld.teleport(player, body, session.returnX, session.returnY, session.returnZ,
                     session.returnYaw, session.returnPitch);
         }
@@ -209,6 +211,7 @@ public final class AscarisNeuralLinkController {
 
     /** 处理客户端发来的体内遥控指令（转头 / 行走 / 轻跳 / 坐起 / 钻缝爬行 / 断开） */
     public static boolean handleRemoteAction(ServerPlayer player, int action, int packedParam) {
+        if (!JRConfig.isInsideBodyEnabled()) return false;
         NeuralSession session = SESSIONS.get(player.getUUID());
         if (session == null) return false;
 
@@ -281,6 +284,11 @@ public final class AscarisNeuralLinkController {
             }
             if (!player.isAlive()) {
                 onPlayerDeath(player);
+                continue;
+            }
+            if (!JRConfig.isInsideBodyEnabled()) {
+                // Exit detaches the camera, restores the previous game mode and returns to the origin.
+                BodyWorld.exit(player);
                 continue;
             }
             if (session.hopCooldown > 0) session.hopCooldown--;

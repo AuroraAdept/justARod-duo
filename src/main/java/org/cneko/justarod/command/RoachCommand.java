@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.roach.ChestRoachController;
@@ -72,8 +73,10 @@ public final class RoachCommand {
                 .then(Commands.literal("cookie").executes(ctx -> triggerLapPillow(ctx.getSource().getPlayerOrException(), "cookie")))
                 .then(Commands.literal("ribbon").executes(ctx -> triggerLapPillow(ctx.getSource().getPlayerOrException(), "ribbon"))));
 
-        root.then(Commands.literal("crossover")
-                .executes(ctx -> triggerCrossover(ctx.getSource().getPlayerOrException())));
+        if (JRConfig.ascarisEnabled()) {
+            root.then(Commands.literal("crossover")
+                    .executes(ctx -> triggerCrossover(ctx.getSource().getPlayerOrException())));
+        }
 
         root.then(Commands.literal("yandere")
                 .executes(ctx -> triggerYandere(ctx.getSource().getPlayerOrException(), "lock"))

@@ -7,8 +7,11 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import org.cneko.justarod.JRAttributes;
 import org.cneko.justarod.ascaris.AscarisHost;
+import org.cneko.justarod.ascaris.PausedAscaris;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.roach.RoachFamilyController;
+import org.cneko.justarod.scale.CuteScaleController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,12 +28,15 @@ public abstract class ServerPlayerMixin {
     // PlayerSleepInBedEvent runs before the vanilla bed, distance and monster checks.
     @Inject(method = "startSleeping", at = @At("TAIL"))
     private void justarod$startSleeping(BlockPos bed, CallbackInfo ci) {
-        RoachFamilyController.handlePlayerStartSleeping((ServerPlayer) (Object) this, bed);
+        if (JRConfig.roachEnabled()) RoachFamilyController.handlePlayerStartSleeping((ServerPlayer) (Object) this, bed);
     }
 
     @Inject(method = "restoreFrom", at = @At("HEAD"))
     private void justarod$copyFrom(ServerPlayer oldPlayer, boolean alive, CallbackInfo ci) {
         ServerPlayer player = (ServerPlayer) (Object) this;
+        // Preserve the immutable save snapshot on death and End return, before the alive check.
+        ((PausedAscaris.Holder) player).justarod$setPausedAscaris(
+                ((PausedAscaris.Holder) oldPlayer).justarod$getPausedAscaris());
         AscarisHost oldHost = (AscarisHost) oldPlayer;
         AscarisHost host = (AscarisHost) player;
         CompoundTag hosted = oldHost.getHostedAscarisNbt();
@@ -54,6 +60,17 @@ public abstract class ServerPlayerMixin {
             MobEffectInstance effect = oldPlayer.getEffect(type);
             if (effect != null) justarod$endEffects.add(new MobEffectInstance(effect));
         }
+    }
+
+    // Rebuild the transient hitbox before the first tick and vanilla's respawn clearance check.
+    @Inject(method = "restoreFrom", at = @At("TAIL"))
+    private void justarod$restoreSize(ServerPlayer oldPlayer, boolean alive, CallbackInfo ci) {
+        CuteScaleController.restorePlayerScale((ServerPlayer) (Object) this);
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
+    private void justarod$loadSize(CompoundTag data, CallbackInfo ci) {
+        CuteScaleController.restorePlayerScale((ServerPlayer) (Object) this);
     }
 
     @Inject(method = "initInventoryMenu", at = @At("TAIL"))

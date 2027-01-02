@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.item.JRItems;
 import org.jetbrains.annotations.Nullable;
@@ -76,6 +77,7 @@ public class MaggotFeastPlatterBlock extends Block {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.PASS;
         int servings = state.getValue(SERVINGS);
         if (servings <= 0) {
             if (!level.isClientSide) {

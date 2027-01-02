@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:maggot_incubator",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:maggot_enabled"
+    }
+  ]
 }

@@ -27,6 +27,7 @@ import org.cneko.justarod.ascaris.AscarisPoseState;
 import org.cneko.justarod.block.JRBlocks;
 import org.cneko.justarod.block.ascaris.AscarisChymeBlock;
 import org.cneko.justarod.block.ascaris.AscarisNerveCordBlock;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
@@ -1013,6 +1014,7 @@ public final class AscarisPhysiologyEngine {
 
     /** 外界粉白蛔虫娘受击 -> 体内即刻爆发痛觉神经脉冲、静水压骤升与短促警报！ */
     public static void onExternalHostHurt(AscarisEntity ascaris, float amount) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel hostLevel)) return;
         MinecraftServer server = hostLevel.getServer();
         BodyRegionData data = BodyRegionData.get(server);
@@ -1044,6 +1046,7 @@ public final class AscarisPhysiologyEngine {
 
     /** 外界粉白蛔虫娘触发安全重伤休眠保护 -> 通知正在体内世界的访客（体内世界安全无虞，且可直接从体内帮她疗伤唤醒） */
     public static void onExternalHostDormant(AscarisEntity ascaris) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel hostLevel)) return;
         MinecraftServer server = hostLevel.getServer();
         BodyRegionData data = BodyRegionData.get(server);
@@ -1076,6 +1079,7 @@ public final class AscarisPhysiologyEngine {
 
     /** 外界粉白蛔虫娘从安全休眠中苏醒 -> 通知正在体内世界的访客 */
     public static void onExternalHostWoke(AscarisEntity ascaris) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel hostLevel)) return;
         MinecraftServer server = hostLevel.getServer();
         BodyRegionData data = BodyRegionData.get(server);

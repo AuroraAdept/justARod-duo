@@ -69,11 +69,31 @@ public final class ClientGameTestContext {
         mc.options.simulationDistance().set(5);
         mc.options.framerateLimit().set(60);
         GLFW.glfwHideWindow(mc.getWindow().getWindow());
-        String name = "justarod-test-" + UUID.randomUUID();
+        String cycle = System.getProperty("justarod.moduleCycle");
+        boolean fresh = cycle == null || cycle.equals("seed");
+        String name;
+        try {
+            name = fresh ? "justarod-test-" + UUID.randomUUID() : ModuleCycleTest.lastWorld(cycle);
+        } catch (Throwable failure) {
+            LOG.error("No valid module test world", failure);
+            mc.stop();
+            return;
+        }
         LOG.info("Starting JustARod client tests in {}", name);
+        try {
+            if (cycle == null) ModuleClientGameTests.checkTitleScreen(mc);
+        } catch (Throwable failure) {
+            LOG.error("JustARod title screen test failed", failure);
+            mc.stop();
+            return;
+        }
         Thread runner = new Thread(() -> run(mc, name), "Duo client test");
         runner.setDaemon(true);
         runner.start();
+        if (!fresh) {
+            mc.createWorldOpenFlows().loadLevel(mc.screen, name);
+            return;
+        }
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.PEACEFUL,
                 true, new GameRules(), WorldDataConfiguration.DEFAULT);
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(715L, false, false),
@@ -86,11 +106,18 @@ public final class ClientGameTestContext {
                     && game.getSingleplayerServer() != null && game.screen == null);
             ClientGameTestContext context = new ClientGameTestContext(mc, mc.submit(mc::getSingleplayerServer).join());
             context.waitTicks(20);
-            new AscarisClientGameTests().runTest(context);
-            new DuoClientGameTests().runTest(context);
-            var reloaded = new SaveReloadClientGameTest().runTest(context, name);
-            new RoachClientGameTests().runTest(reloaded);
-            new RoachReloadClientGameTest().runTest(reloaded, name);
+            String cycle = System.getProperty("justarod.moduleCycle");
+            if (cycle != null) {
+                ModuleCycleTest.run(context, name, cycle);
+                context.closeWorld(name);
+            } else {
+                new AscarisClientGameTests().runTest(context);
+                new DuoClientGameTests().runTest(context);
+                ModuleClientGameTests.checkCandy(context);
+                var reloaded = new SaveReloadClientGameTest().runTest(context, name);
+                new RoachClientGameTests().runTest(reloaded);
+                new RoachReloadClientGameTest().runTest(reloaded, name);
+            }
             LOG.info("JustARod client tests passed");
             Files.writeString(Path.of("justarod.passed"), "OK\n");
         } catch (Throwable failure) {
@@ -101,7 +128,7 @@ public final class ClientGameTestContext {
     }
 
     /** Close the integrated server and load only the brand new world created by this test. */
-    public ClientGameTestContext reopen(String name) {
+    private void closeWorld(String name) {
         if (!name.startsWith("justarod-test-") || !name.equals(computeOnServer(s -> s.getWorldData().getLevelName()))) {
             throw new IllegalArgumentException("Unexpected test world");
         }
@@ -115,6 +142,10 @@ public final class ClientGameTestContext {
             mc.clearLevel(new TitleScreen());
         });
         waitFor(mc -> mc.getSingleplayerServer() == null && mc.level == null && mc.screen instanceof TitleScreen);
+    }
+
+    public ClientGameTestContext reopen(String name) {
+        closeWorld(name);
         runOnClient(mc -> mc.createWorldOpenFlows().loadLevel(mc.screen, name));
         waitFor(mc -> mc.player != null && mc.level != null && mc.screen == null
                 && mc.getSingleplayerServer() != null && mc.getSingleplayerServer() != server);

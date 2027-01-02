@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.JRNbtBridge;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
@@ -108,6 +109,7 @@ public class MaggotSwarmJarItem extends Item {
     @Nullable
     public static MaggotEntity spawnFromTag(ServerLevel level, CompoundTag tag, double x, double y, double z,
                                             @Nullable Player fallbackOwner) {
+        if (!JRConfig.maggotEnabled()) return null;
         MaggotEntity maggot = JREntities.MAGGOT.create(level);
         if (maggot == null) return null;
         int variant = JRNbtBridge.getIntOr(tag, "Variant", MaggotEntity.VARIANT_ARTIFICIAL);
@@ -145,7 +147,7 @@ public class MaggotSwarmJarItem extends Item {
 
     /** 收纳单只活体蛆娘（右键点击实体时调用）。 */
     public static InteractionResult captureSingle(ServerLevel level, ItemStack jar, MaggotEntity maggot, Player player) {
-        if (!maggot.isAlive() || maggot.isDancing() || maggot.isClinging() || maggot.isBeingCooked()) {
+        if (!JRConfig.maggotEnabled() || !maggot.isAlive() || maggot.isDancing() || maggot.isClinging() || maggot.isBeingCooked()) {
             return InteractionResult.PASS;
         }
         ListTag list = readMaggotList(jar);
@@ -170,6 +172,7 @@ public class MaggotSwarmJarItem extends Item {
 
     /** 一键群吸指定中心点 6 格范围内的所有活体蛆娘（直到罐满）。 */
     public static int scoopNearby(ServerLevel level, ItemStack jar, Vec3 center, @Nullable Player player) {
+        if (!JRConfig.maggotEnabled()) return 0;
         ListTag list = readMaggotList(jar);
         int space = MAX_CAPACITY - list.size();
         if (space <= 0) {
@@ -212,6 +215,7 @@ public class MaggotSwarmJarItem extends Item {
     /** 释放罐内蛆娘（releaseAll=true 一次性全倒出，false 精准放出 1 只）。 */
     public static int releaseFromJar(ServerLevel level, ItemStack jar, double x, double y, double z,
                                      @Nullable Player player, boolean releaseAll) {
+        if (!JRConfig.maggotEnabled()) return 0;
         ListTag list = readMaggotList(jar);
         if (list.isEmpty()) return 0;
 
@@ -250,6 +254,7 @@ public class MaggotSwarmJarItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (!JRConfig.maggotEnabled()) return InteractionResultHolder.fail(stack);
         if (!level.isClientSide && level instanceof ServerLevel sl) {
             scoopNearby(sl, stack, player.position(), player);
         }
@@ -258,6 +263,7 @@ public class MaggotSwarmJarItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.FAIL;
         Level level = ctx.getLevel();
         BlockPos clicked = ctx.getClickedPos();
         Player player = ctx.getPlayer();

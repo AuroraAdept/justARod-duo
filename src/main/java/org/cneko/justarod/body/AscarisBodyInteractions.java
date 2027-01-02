@@ -150,6 +150,7 @@ public final class AscarisBodyInteractions {
 
     /** 确保体内维度槽位里始终有 5 只自由飘游的粉白体腔免疫小细胞陪伴访客 */
     public static void ensureCoelomocytesPresent(ServerLevel bodyLevel, long slot) {
+        if (!JRConfig.isInsideBodyEnabled()) return;
         List<AscarisCoelomocyteEntity> existing = bodyLevel.getEntitiesOfClass(
                 AscarisCoelomocyteEntity.class, slotEntityBox(slot), e -> !e.isRemoved());
         if (existing.size() >= COELOMOCYTE_HOMES.length) {
@@ -739,7 +740,7 @@ public final class AscarisBodyInteractions {
      * - 病娇模式下：破坏/弄痛她反而会令她更兴奋、病娇执念 +10%，无法靠暴力逃出！
      */
     public static void onAnatomyBlockBroken(ServerPlayer visitor, BlockPos pos, BlockState state) {
-        if (!visitor.level().dimension().equals(BodyWorld.DIMENSION)) return;
+        if (!JRConfig.isInsideBodyEnabled() || !visitor.level().dimension().equals(BodyWorld.DIMENSION)) return;
         ServerLevel bodyLevel = (ServerLevel) visitor.level();
         MinecraftServer server = bodyLevel.getServer();
         BodyRegionData.Visit visit = BodyRegionData.get(server).visit(visitor.getUUID());

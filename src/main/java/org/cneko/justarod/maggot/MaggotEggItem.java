@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.sound.JRSounds;
 
@@ -32,6 +33,7 @@ public class MaggotEggItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.FAIL;
         Level level = ctx.getLevel();
         BlockPos clicked = ctx.getClickedPos();
         if (level.getBlockState(clicked).getBlock() instanceof MaggotIncubatorBlock) {
@@ -52,7 +54,7 @@ public class MaggotEggItem extends Item {
                 maggot.configureAsArtificial();
                 maggot.setPos(spawnPos.getX() + 0.5, spawnPos.getY() + 0.05, spawnPos.getZ() + 0.5);
                 maggot.playTransientPose(MaggotPoseState.HAPPY, 44);
-                sl.addFreshEntity(maggot);
+                if (!sl.addFreshEntity(maggot)) return InteractionResult.FAIL;
                 if (!player.getAbilities().instabuild) {
                     ctx.getItemInHand().shrink(1);
                 }

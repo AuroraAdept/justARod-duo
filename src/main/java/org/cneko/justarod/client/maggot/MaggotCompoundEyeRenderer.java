@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.PostPass;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import org.cneko.justarod.client.ascaris.AscarisClientState;
+import org.cneko.justarod.config.JRConfig;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL30;
 
@@ -55,7 +56,7 @@ public final class MaggotCompoundEyeRenderer {
     }
 
     static boolean isCompoundVisionActive() {
-        return !failed && MaggotClientState.hasCompoundVision();
+        return JRConfig.maggotEnabled() && !failed && MaggotClientState.hasCompoundVision();
     }
 
     public static boolean isCameraOverrideActive() {
@@ -108,7 +109,7 @@ public final class MaggotCompoundEyeRenderer {
     public static void captureBeforeMainLevel(GameRenderer renderer, float partialTick, long finishTime) {
         Minecraft mc = Minecraft.getInstance();
         if (capturingAux || failed || mc.level == null || mc.player == null) return;
-        if (!MaggotClientState.hasCompoundVision()) {
+        if (!isCompoundVisionActive()) {
             auxReadyLeft = auxReadyRight = auxReadyBack = false;
             return;
         }
@@ -191,8 +192,9 @@ public final class MaggotCompoundEyeRenderer {
 
     public static void applyCompositePostEffect(float partialTick) {
         if (capturingAux || failed) return;
-        float amount = Math.max(AscarisClientState.blur(), MaggotClientState.blur());
-        boolean compound = MaggotClientState.hasCompoundVision() && auxReadyLeft && auxReadyRight
+        float amount = Math.max(JRConfig.ascarisEnabled() ? AscarisClientState.blur() : 0f,
+                JRConfig.maggotEnabled() ? MaggotClientState.blur() : 0f);
+        boolean compound = isCompoundVisionActive() && auxReadyLeft && auxReadyRight
                 && (!panorama || auxReadyBack);
         if (amount <= 0 && !compound) return;
         Minecraft mc = Minecraft.getInstance();

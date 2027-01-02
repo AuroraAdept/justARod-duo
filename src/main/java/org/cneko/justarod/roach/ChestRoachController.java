@@ -59,7 +59,7 @@ public final class ChestRoachController {
 
     /** Each half remembers its own visitors, including across a restart or a split double chest. */
     public static void markChestOccupied(ServerLevel level, BlockPos pos) {
-        if (pos == null || !level.hasChunkAt(pos)) return;
+        if (!JRConfig.roachEnabled() || pos == null || !level.hasChunkAt(pos)) return;
         BlockState state = level.getBlockState(pos);
         if (!(state.getBlock() instanceof ChestBlock)) return;
         markHalf(level, pos);
@@ -201,7 +201,7 @@ public final class ChestRoachController {
     }
 
     public static InteractionResult onUseBlock(Player player, Level level, InteractionHand hand, BlockHitResult hit) {
-        if (hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
+        if (!JRConfig.roachEnabled() || hand != InteractionHand.MAIN_HAND || player.isSpectator()) {
             return InteractionResult.PASS;
         }
         BlockPos pos = hit.getBlockPos();
@@ -388,6 +388,7 @@ public final class ChestRoachController {
     /** 在指定箱子位置直接生成一只藏箱蟑螂娘（供指令、生态刷新与测试共用）。 */
     @Nullable
     public static CockroachEntity hideInChest(ServerLevel level, BlockPos chestPos, int variant, boolean tamed, @Nullable Player owner) {
+        if (!JRConfig.roachEnabled()) return null;
         BlockState state = level.getBlockState(chestPos);
         if (!(state.getBlock() instanceof ChestBlock)) {
             return null;

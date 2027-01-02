@@ -10,6 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.client.ascaris.AscarisClientState;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -43,6 +44,7 @@ public abstract class AscarisCameraMixin {
 
     @Inject(method = "setup", at = @At("TAIL"))
     private void justarod$ascarisCameraMotion(BlockGetter level, Entity entity, boolean detached, boolean reverse, float pt, CallbackInfo ci) {
+        if (!JRConfig.ascarisEnabled()) return;
         Camera self = (Camera) (Object) this;
         Entity camEntity = self.getEntity();
         if (camEntity == null) return;

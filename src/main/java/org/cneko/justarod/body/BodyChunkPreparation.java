@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -63,6 +64,10 @@ public final class BodyChunkPreparation {
     public static void tick(MinecraftServer server) {
         var queue = PENDING.get(server);
         if (queue == null) return;
+        if (!JRConfig.isInsideBodyEnabled()) {
+            stop(server);
+            return;
+        }
 
         // Expire the entire queue from submission, including requests still waiting behind its head.
         var failed = new ArrayList<Request>();

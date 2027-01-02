@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import org.cneko.justarod.client.maggot.ZombieErosionAccess;
 import org.cneko.justarod.maggot.MaggotEntity;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,7 +30,7 @@ public abstract class ZombieErosionRenderMixin {
     private void justarod$extractZombieErosion(LivingEntity entity, float yaw, float partialTick, PoseStack pose,
                                               MultiBufferSource buffer, int light, CallbackInfo ci) {
         justarod$erosionTint = 0;
-        if (!(entity instanceof Zombie zombie && entity instanceof ZombieErosionAccess access)) return;
+        if (!(entity instanceof Zombie zombie && entity instanceof ZombieErosionAccess access) || !JRConfig.maggotEnabled()) return;
         List<MaggotEntity> maggots = zombie.level().getEntitiesOfClass(MaggotEntity.class,
                 zombie.getBoundingBox().inflate(3.5),
                 m -> m.isAlive() && m.isClinging() && m.getClingHostId() == zombie.getId());

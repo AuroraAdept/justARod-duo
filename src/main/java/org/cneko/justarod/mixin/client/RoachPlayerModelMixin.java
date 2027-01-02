@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import org.cneko.justarod.roach.CockroachEntity;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -26,7 +27,7 @@ public abstract class RoachPlayerModelMixin {
                     shift = At.Shift.AFTER))
     private void justarod$poseOnLap(LivingEntity entity, float yaw, float partialTick, PoseStack poses,
                                     MultiBufferSource buffers, int light, CallbackInfo ci) {
-        if (!(model instanceof PlayerModel<?> player) || !(entity instanceof AbstractClientPlayer)
+        if (!JRConfig.roachEnabled() || !(model instanceof PlayerModel<?> player) || !(entity instanceof AbstractClientPlayer)
                 || !(entity.getVehicle() instanceof CockroachEntity roach)) return;
         if (roach.isLapPillowActive()) {
             player.head.setRotation(0.0f, 0.0f, 0.10f);
@@ -54,7 +55,7 @@ public abstract class RoachPlayerModelMixin {
             at = @At("TAIL"))
     private void justarod$resetLapPose(LivingEntity entity, float yaw, float partialTick, PoseStack poses,
                                        MultiBufferSource buffers, int light, CallbackInfo ci) {
-        if (!(model instanceof PlayerModel<?> player) || !(entity instanceof AbstractClientPlayer)
+        if (!JRConfig.roachEnabled() || !(model instanceof PlayerModel<?> player) || !(entity instanceof AbstractClientPlayer)
                 || !(entity.getVehicle() instanceof CockroachEntity roach)
                 || (!roach.isLapPillowActive() && !roach.isRestingOnOwnerLap())) return;
         player.head.resetPose();

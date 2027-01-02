@@ -102,7 +102,7 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) return null;
+        if (level.isClientSide || !JRConfig.maggotEnabled()) return null;
         return createTickerHelper(type, JRBlockEntities.MAGGOT_COOKING_POT, MaggotCookingPotBlockEntity::serverTick);
     }
 
@@ -121,6 +121,7 @@ public class MaggotCookingPotBlock extends BaseEntityBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (stack.isEmpty()) return useEmptyHand(level, pos, player);
         if (!(level.getBlockEntity(pos) instanceof MaggotCookingPotBlockEntity pot)) {

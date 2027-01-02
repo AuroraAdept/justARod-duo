@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.cneko.justarod.block.JRBlockEntities;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.item.JRItems;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,13 +57,14 @@ public class MaggotIncubatorBlock extends BaseEntityBlock {
     @Nullable
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        if (level.isClientSide) return null;
+        if (level.isClientSide || !JRConfig.maggotEnabled()) return null;
         return createTickerHelper(type, JRBlockEntities.MAGGOT_INCUBATOR, MaggotIncubatorBlockEntity::serverTick);
     }
 
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos,
                                  Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (stack.isEmpty()) return useEmptyHand(level, pos, player);
         if (!(level.getBlockEntity(pos) instanceof MaggotIncubatorBlockEntity be)) {

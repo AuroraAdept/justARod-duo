@@ -14,6 +14,7 @@ import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.block.JRBlocks;
 import org.cneko.justarod.body.AscarisBodyInteractions;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 
 /**
  * 粉白蛔虫娘体内通用自定义生物组织方块：
@@ -38,6 +39,7 @@ public class AscarisTissueBlock extends Block {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (level.dimension().equals(BodyWorld.DIMENSION)) {
             if (AscarisEntity.isDewormer(stack)

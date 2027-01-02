@@ -15,5 +15,10 @@
   "result": {
     "item": "justarod:roach_glue_trap",
     "count": 2
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:roach_enabled"
+    }
+  ]
 }

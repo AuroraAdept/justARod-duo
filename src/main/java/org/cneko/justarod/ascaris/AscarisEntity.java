@@ -64,6 +64,7 @@ import org.cneko.justarod.api.VisualSized;
 import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.item.JRItems;
+import org.cneko.justarod.item.ScaleCandyItem;
 import org.cneko.justarod.packet.AscarisActionPayload;
 import org.cneko.justarod.packet.AscarisVisualEventPayload;
 import org.cneko.justarod.sound.JRSounds;
@@ -95,6 +96,8 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     public static final int EYE_AUTO = -1;
 
     private static final float BASE_HEIGHT = 1.43f;
+    private static final float MIN_VISUAL_SCALE = 0.3f;
+    private static final float MAX_VISUAL_SCALE = 2.5f;
     private static final EntityDimensions STAND_DIMS = EntityDimensions.scalable(0.55f, 1.43f);
     private static final EntityDimensions CRAWL_DIMS = EntityDimensions.scalable(0.55f, 0.65f);
     private static final DustParticleOptions PINK_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFF9EC4).toVector3f(), 0.9f);
@@ -177,6 +180,8 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     private static final EntityDataAccessor<Integer> DATA_FLAVOR_BUFF =
             SynchedEntityData.defineId(AscarisEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_DORMANT_DOWNED =
+            SynchedEntityData.defineId(AscarisEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_SIZE_LOCKED =
             SynchedEntityData.defineId(AscarisEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final DustParticleOptions GLOW_FLAVOR_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFFEE7E).toVector3f(), 0.85f);
@@ -281,6 +286,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         builder.define(DATA_MOLT_STAGE, 1);
         builder.define(DATA_FLAVOR_BUFF, 0);
         builder.define(DATA_DORMANT_DOWNED, false);
+        builder.define(DATA_SIZE_LOCKED, false);
     }
 
     @Override
@@ -470,8 +476,12 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
     }
 
     public float getEffectiveScale() {
+        return effectiveScaleAt(getVisualScale());
+    }
+
+    private float effectiveScaleAt(float visualScale) {
         float attrScale = (float) this.getAttributeValue(org.cneko.justarod.JRAttributes.SCALE);
-        return Mth.clamp(attrScale * this.getVisualScale(), 0.25f, 4.5f);
+        return Mth.clamp(attrScale * visualScale, 0.25f, 4.5f);
     }
 
     @Override
@@ -1681,11 +1691,18 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (this.level().isClientSide) {
             return InteractionResult.SUCCESS;
         }
         ServerLevel serverLevel = (ServerLevel) this.level();
+
+        if (stack.is(JRItems.SIZE_LOCK_CANDY) || stack.getItem() instanceof ScaleCandyItem) {
+            feedSizeCandy(serverLevel, player, stack);
+            // Even a rejected feeding must not fall through to the player's own eating action.
+            return InteractionResult.SUCCESS;
+        }
 
         // 1. 喂甜食（收服流程 / 急救唤醒 / 瞬间融化病娇黑化！）
         if (isSweetTreat(stack)) {
@@ -1931,6 +1948,48 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
 
         return super.mobInteract(player, hand);
+    }
+
+    /** Locking only suppresses automatic growth. The owner can still resize the companion by hand. */
+    private void feedSizeCandy(ServerLevel level, Player player, ItemStack stack) {
+        if (!isAlive() || !player.isAlive() || player.isSpectator()) return;
+        String key = stack.is(JRItems.SIZE_LOCK_CANDY)
+                ? "message.justarod.size_lock_candy." : "message.justarod.scale_candy.pet.";
+        if (!isTame() || !isOwnedBy(player)) {
+            player.displayClientMessage(Component.translatable(key + "owner_only"), true);
+            return;
+        }
+        if (stack.getItem() instanceof ScaleCandyItem candy) {
+            float current = getVisualScale();
+            float next = candy.targetScale(current, MIN_VISUAL_SCALE, MAX_VISUAL_SCALE);
+            if (isPassenger() || isVehicle()) {
+                player.displayClientMessage(Component.translatable(key + "busy"), true);
+                return;
+            }
+            if (next == current) {
+                player.displayClientMessage(Component.translatable(key + "same"), true);
+                return;
+            }
+            // Reserve room for standing up even when she is currently crawling.
+            if (next > current && !level.noCollision(this,
+                    STAND_DIMS.scale(effectiveScaleAt(next)).makeBoundingBox(position()).deflate(1.0e-7))) {
+                player.displayClientMessage(Component.translatable(key + "blocked"), true);
+                return;
+            }
+            setVisualScale(next);
+            player.displayClientMessage(Component.translatable(key + "changed", Float.toString(next)), true);
+        } else {
+            boolean lock = !player.isShiftKeyDown();
+            if (lock == isSizeLocked()) {
+                player.displayClientMessage(Component.translatable(key + (lock ? "already_locked" : "already_unlocked")), true);
+                return;
+            }
+            setSizeLocked(lock);
+            player.displayClientMessage(Component.translatable(key + (lock ? "locked" : "unlocked")), true);
+        }
+        if (!player.getAbilities().instabuild) stack.shrink(1);
+        level.playSound(null, blockPosition(), JRSounds.ASCARIS_BELL, SoundSource.NEUTRAL, 0.65f, 1.2f);
+        level.sendParticles(WHITE_DUST, getX(), getY(0.6), getZ(), 10, 0.28, 0.28, 0.28, 0.02);
     }
 
     private void cycleOwnerPose(Player owner) {
@@ -2582,7 +2641,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
 
         // 蜕皮后体型在正常区间内随蜕皮阶段略微成长（不覆盖玩家自定义的极端缩放）
         float curScale = getVisualScale();
-        if (curScale >= 0.82f && curScale <= 1.06f) {
+        if (!isSizeLocked() && curScale >= 0.82f && curScale <= 1.06f) {
             setVisualScale(0.86f + nextStage * 0.045f);
         }
 
@@ -2759,12 +2818,12 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         }
     }
 
+    public boolean isSizeLocked() { return entityData.get(DATA_SIZE_LOCKED); }
+    void setSizeLocked(boolean locked) { entityData.set(DATA_SIZE_LOCKED, locked); }
+
     public float getVisualScale() { return entityData.get(DATA_VISUAL_SCALE); }
     public void setVisualScale(float scale) {
-        float clamped = Mth.clamp(scale, 0.3f, 2.5f);
-        if (Math.abs(entityData.get(DATA_VISUAL_SCALE) - clamped) > 0.005f) {
-            entityData.set(DATA_VISUAL_SCALE, clamped);
-        }
+        if (Float.isFinite(scale)) entityData.set(DATA_VISUAL_SCALE, Mth.clamp(scale, MIN_VISUAL_SCALE, MAX_VISUAL_SCALE));
     }
 
     public UUID getBodyRegionOwnerUuid() {
@@ -2787,6 +2846,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         out.putInt("AscarisEyeOverride", eyeOverride);
         out.putInt("ExpelledStage", getExpelledStage());
         out.putFloat("VisualScale", getVisualScale());
+        out.putBoolean("SizeLocked", isSizeLocked());
         out.putBoolean("ManualPoseHold", manualPoseHold);
         out.putInt("AlbendazoleTox", albendazoleToxicityTicks);
         out.putInt("MoltStage", getMoltStage());
@@ -2813,6 +2873,7 @@ public class AscarisEntity extends TamableAnimal implements GeoEntity, VisualSiz
         eyeOverride = JRNbtBridge.getIntOr(in, "AscarisEyeOverride", EYE_AUTO);
         setExpelledStage(JRNbtBridge.getIntOr(in, "ExpelledStage", EXPELLED_NONE));
         setVisualScale(JRNbtBridge.getFloatOr(in, "VisualScale", 1.0f));
+        setSizeLocked(in.getBoolean("SizeLocked"));
         manualPoseHold = JRNbtBridge.getBooleanOr(in, "ManualPoseHold", false);
         albendazoleToxicityTicks = JRNbtBridge.getIntOr(in, "AlbendazoleTox", 0);
         setMoltStage(JRNbtBridge.getIntOr(in, "MoltStage", 1));

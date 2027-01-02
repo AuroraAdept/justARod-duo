@@ -53,21 +53,21 @@ public final class AscarisHostController {
     }
 
     public static boolean hasHostedAscaris(Player player) {
-        if (!(player instanceof AscarisHost p)) return false;
-        CompoundTag tag = p.getHostedAscarisNbt();
-        return tag != null && !tag.isEmpty();
+        return getHostedTag(player) != null;
     }
 
     @Nullable
     public static CompoundTag getHostedTag(Player player) {
-        if (!(player instanceof AscarisHost p)) return null;
+        // 隐藏寄宿状态只影响玩法，PlayerMixin 仍原样保存宿主的 NBT。
+        if (!JRConfig.ascarisEnabled() || !(player instanceof AscarisHost p)) return null;
         CompoundTag tag = p.getHostedAscarisNbt();
         return (tag == null || tag.isEmpty()) ? null : tag;
     }
 
     /** 将一只已驯服的粉白蛔虫娘收进主人的体内；若体内已有原住民，则触发领地意识强制把新来的顶飞赶走！ */
     public static boolean enterHostBody(AscarisEntity ascaris, ServerPlayer host, String reason) {
-        if (ascaris == null || host == null || !ascaris.isAlive() || !host.isAlive() || host.isSpectator()) {
+        if (!JRConfig.ascarisEnabled() || ascaris == null || host == null
+                || !ascaris.isAlive() || !host.isAlive() || host.isSpectator()) {
             return false;
         }
         if (!ascaris.isTame() || !host.getUUID().equals(ascaris.getOwnerUUID())) {
@@ -181,10 +181,16 @@ public final class AscarisHostController {
     /** 将体内寄宿的粉白蛔虫娘唤出体外（可为温柔摇铃唤出，或驱虫药误服逼出） */
     @Nullable
     public static AscarisEntity summonFromHostBody(ServerPlayer host, boolean forcedByDewormer, boolean harshDewormer) {
+        return summonFromHostBody(host, forcedByDewormer, harshDewormer, true);
+    }
+
+    @Nullable
+    private static AscarisEntity summonFromHostBody(ServerPlayer host, boolean forcedByDewormer,
+                                                    boolean harshDewormer, boolean notifyBlocked) {
         CompoundTag saved = getHostedTag(host);
         if (saved == null || !TRANSFERRING_HOSTS.add(host.getUUID())) return null;
         try {
-            return releaseResident(host, saved, forcedByDewormer, harshDewormer);
+            return releaseResident(host, saved, forcedByDewormer, harshDewormer, notifyBlocked);
         } finally {
             TRANSFERRING_HOSTS.remove(host.getUUID());
         }
@@ -192,20 +198,31 @@ public final class AscarisHostController {
 
     @Nullable
     private static AscarisEntity releaseResident(ServerPlayer host, CompoundTag saved,
-                                                 boolean forcedByDewormer, boolean harshDewormer) {
+                                                 boolean forcedByDewormer, boolean harshDewormer, boolean notifyBlocked) {
         ServerLevel level = (ServerLevel) host.level();
 
         AscarisEntity ascaris = JREntities.ASCARIS.create(level);
         if (ascaris == null) return null;
 
-        Vec3 forward = Vec3.directionFromRotation(0, host.getYRot()).scale(1.15);
-        ascaris.setPos(host.getX() + forward.x, host.getY() + 0.05, host.getZ() + forward.z);
+        applySerializedState(ascaris, saved, host);
+        Vec3 forward = Vec3.directionFromRotation(0, host.getYRot());
+        // Preserve the usual 1.15-block offset, moving farther only if the two hitboxes would overlap.
+        double minimumGap = (host.getBbWidth() + ascaris.getBbWidth()) * 0.5 + 0.05;
+        double offset = Math.max(1.15, minimumGap / Math.max(Math.abs(forward.x), Math.abs(forward.z)));
+        ascaris.setPos(host.getX() + forward.x * offset, host.getY() + 0.05, host.getZ() + forward.z * offset);
+        if ((ascaris.getEffectiveScale() > 1.06f || offset > 1.15)
+                && !level.noCollision(ascaris, ascaris.getBoundingBox().deflate(1.0e-7))) {
+            // The original host tag still owns the companion, her size lock and any carried stack.
+            if (notifyBlocked) {
+                host.displayClientMessage(Component.translatable("message.justarod.ascaris.summon_blocked"), true);
+            }
+            return null;
+        }
         float faceYaw = host.getYRot() + 180f;
         ascaris.setYRot(faceYaw);
         ascaris.setYBodyRot(faceYaw);
         ascaris.setYHeadRot(faceYaw);
 
-        applySerializedState(ascaris, saved, host);
         ascaris.setAutoEnterCooldown(forcedByDewormer ? 360 : 240);
 
         if (forcedByDewormer) {
@@ -284,6 +301,7 @@ public final class AscarisHostController {
 
     /** 领地意识触发（试图把第 2 只蛔虫娘塞进已有原住民的体内） */
     public static void triggerTerritorialEvictionOfEntity(ServerPlayer host, AscarisEntity newcomer) {
+        if (!JRConfig.ascarisEnabled()) return;
         ServerLevel level = (ServerLevel) host.level();
         CompoundTag saved = getHostedTag(host);
         boolean yandere = JRConfig.isAscarisYandereEnabled();
@@ -322,7 +340,7 @@ public final class AscarisHostController {
         syncHostSummaryToClient(host);
     }
 
-    static void expelWildIntruder(ServerPlayer host, boolean spawnExpelledMiniWorm) {
+    private static void expelWildIntruder(ServerPlayer host, boolean spawnExpelledMiniWorm) {
         ServerLevel level = (ServerLevel) host.level();
         Vec3 fwd = Vec3.directionFromRotation(0, host.getYRot());
         double ex = host.getX() + fwd.x * 1.1;
@@ -421,7 +439,7 @@ public final class AscarisHostController {
             if (obs >= 45) {
                 List<Monster> threats = level.getEntitiesOfClass(Monster.class, host.getBoundingBox().inflate(4.2), LivingEntity::isAlive);
                 if (!threats.isEmpty()) {
-                    AscarisEntity guard = summonFromHostBody(host, false, false);
+                    AscarisEntity guard = summonFromHostBody(host, false, false, false);
                     if (guard != null) {
                         guard.playTransientPose(AscarisPoseState.THREATEN, 44);
                         guard.triggerThreatenStrike(false);
@@ -497,6 +515,7 @@ public final class AscarisHostController {
 
     /** 将宿主体内寄宿状态同步给客户端（param = 1 寄宿 / 0 无寄宿；value 打包 饱食/亲密/执念） */
     public static void syncHostSummaryToClient(ServerPlayer host) {
+        if (!JRConfig.ascarisEnabled()) return;
         CompoundTag saved = getHostedTag(host);
         if (saved == null) {
             JRPackets.send(host, new AscarisVisualEventPayload(
@@ -519,6 +538,7 @@ public final class AscarisHostController {
         tag.putInt("Affection", a.getAffection());
         tag.putInt("Obsession", a.getObsession());
         tag.putFloat("VisualScale", a.getVisualScale());
+        tag.putBoolean("SizeLocked", a.isSizeLocked());
         tag.putInt("MoltStage", a.getMoltStage());
         tag.putInt("MoltProgress", a.getMoltProgress());
         tag.putInt("PiperazineResistance", a.getPiperazineResistance());
@@ -538,6 +558,7 @@ public final class AscarisHostController {
         a.setAffection(JRNbtBridge.getIntOr(tag, "Affection", 25));
         a.setObsession(JRNbtBridge.getIntOr(tag, "Obsession", 15));
         a.setVisualScale(JRNbtBridge.getFloatOr(tag, "VisualScale", 1.0f));
+        a.setSizeLocked(tag.getBoolean("SizeLocked"));
         a.setMoltStage(JRNbtBridge.getIntOr(tag, "MoltStage", 1));
         a.setMoltProgress(JRNbtBridge.getIntOr(tag, "MoltProgress", 0));
         a.setPiperazineResistance(JRNbtBridge.getIntOr(tag, "PiperazineResistance", 0));

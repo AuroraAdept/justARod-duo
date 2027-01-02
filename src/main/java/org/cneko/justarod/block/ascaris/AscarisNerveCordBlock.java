@@ -22,6 +22,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.body.AscarisBodyInteractions;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.item.JRItems;
 
 /**
@@ -48,17 +49,17 @@ public class AscarisNerveCordBlock extends RotatedPillarBlock {
 
     @Override
     public boolean isSignalSource(BlockState state) {
-        return true;
+        return JRConfig.ascarisEnabled();
     }
 
     @Override
     public int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
-        return state.getValue(EXCITED) ? 10 : 0;
+        return JRConfig.ascarisEnabled() && state.getValue(EXCITED) ? 10 : 0;
     }
 
     @Override
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
-        if (!level.isClientSide && !state.getValue(EXCITED)) {
+        if (JRConfig.ascarisEnabled() && !level.isClientSide && !state.getValue(EXCITED)) {
             if (level instanceof ServerLevel sl && level.dimension().equals(BodyWorld.DIMENSION)
                     && entity instanceof ServerPlayer sp) {
                 var visit = org.cneko.justarod.body.BodyRegionData.get(sl.getServer()).visit(sp.getUUID());
@@ -91,6 +92,7 @@ public class AscarisNerveCordBlock extends RotatedPillarBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (level.dimension().equals(BodyWorld.DIMENSION)) {
             if (AscarisEntity.isDewormer(stack)) {
@@ -164,6 +166,7 @@ public class AscarisNerveCordBlock extends RotatedPillarBlock {
     }
 
     public void excite(Level level, BlockPos pos, BlockState state) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (!state.getValue(EXCITED)) {
             level.setBlock(pos, state.setValue(EXCITED, true), Block.UPDATE_ALL);
             level.updateNeighborsAt(pos, this);

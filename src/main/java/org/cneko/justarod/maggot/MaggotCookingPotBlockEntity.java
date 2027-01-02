@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import org.cneko.justarod.JRNbtBridge;
+import org.cneko.justarod.config.JRConfig;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -47,17 +48,14 @@ public class MaggotCookingPotBlockEntity extends BlockEntity {
     }
 
     public boolean addSeasoning(String key) {
-        if (seasonings.size() >= MAX_SEASONINGS) return false;
+        if (!JRConfig.maggotEnabled() || seasonings.size() >= MAX_SEASONINGS) return false;
         seasonings.add(key);
         syncVisualState();
         return true;
     }
 
     public void addSeasoningSilent(String key) {
-        if (seasonings.size() < MAX_SEASONINGS) {
-            seasonings.add(key);
-            syncVisualState();
-        }
+        addSeasoning(key);
     }
 
     public void clearSeasonings() {
@@ -130,7 +128,8 @@ public class MaggotCookingPotBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, MaggotCookingPotBlockEntity be) {
-        if (!(level instanceof ServerLevel sl)) return;
+        // Do not clear an occupied pot while its guest is dormant.
+        if (!JRConfig.maggotEnabled() || !(level instanceof ServerLevel sl)) return;
         long time = sl.getGameTime();
         if (time % 20 == 0) {
             boolean heated = MaggotCookingCompat.isHeatSource(sl, pos.below());

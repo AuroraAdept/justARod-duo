@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:insecticide_spray",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:roach_enabled"
+    }
+  ]
 }

@@ -2,6 +2,7 @@ package org.cneko.justarod.roach;
 
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import org.cneko.justarod.config.JRConfig;
 import org.jetbrains.annotations.Nullable;
 
 /** 1.20.1 normally sends passenger movement only, so a standing wing lock needs its own input. */
@@ -48,7 +49,7 @@ public record RoachInput(boolean forward, boolean backward, boolean left, boolea
     }
 
     public static boolean controls(Player player, CockroachEntity source) {
-        if (!source.isAlive() || source.level() != player.level() || !source.isTame()
+        if (!JRConfig.roachEnabled() || !source.isAlive() || source.level() != player.level() || !source.isTame()
                 || !player.getUUID().equals(source.getOwnerUUID())) return false;
         if (player.getVehicle() == source && source.getFirstPassenger() == player) {
             return source.isCarryingPlayer() || source.isLapPillowActive()
@@ -58,6 +59,7 @@ public record RoachInput(boolean forward, boolean backward, boolean left, boolea
     }
 
     public static boolean isAscending(Player player) {
-        return player.getVehicle() instanceof CockroachEntity source && source.isYandereSkyDropAscending();
+        return JRConfig.roachEnabled() && player.getVehicle() instanceof CockroachEntity source
+                && source.isYandereSkyDropAscending();
     }
 }

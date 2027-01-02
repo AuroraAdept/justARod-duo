@@ -47,7 +47,7 @@ public class AscarisGameTests {
     }
 
     @GameTest(template = "test_empty", timeoutTicks = 40)
-    public void stageTwoPagodaExpelsOneTameableMini(GameTestHelper h) {
+    public void stageTwoPagodaCuresWithoutExpulsion(GameTestHelper h) {
         ServerPlayer host = survivalPlayer(h, 4.5, 4.5);
         new ItemStack(JRItems.ASCARIS_EGG_CAPSULE).finishUsingItem(h.getLevel(), host);
         new ItemStack(JRItems.ASCARIS_EGG_CAPSULE).finishUsingItem(h.getLevel(), host);
@@ -58,17 +58,33 @@ public class AscarisGameTests {
         candy.use(h.getLevel(), host, InteractionHand.MAIN_HAND);
         h.assertTrue(candy.getCount() == 1, "One dose was used");
         h.assertTrue(p.getAscaris() == 0 && !host.hasEffect(JREffects.ASCARIS_INFECTION_EFFECT)
-                && !AscarisInfectionController.isExpelling(host), "Stage 2 clears immediately without an adult expulsion");
+                && p.getAscarisExpulsion() == null, "Stage 2 clears immediately without scheduling an expulsion");
         assertProtection(h, host, 72_000);
+        h.assertTrue(h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(4)).isEmpty(),
+                "Stage 2 Pagoda Candy must not spawn a mini or an adult");
         candy.use(h.getLevel(), host, InteractionHand.MAIN_HAND);
-        List<AscarisEntity> spawned = h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(4));
-        h.assertTrue(spawned.size() == 1, "One mini spawns and a second dose cannot duplicate her");
-        AscarisEntity mini = spawned.get(0);
-        h.assertTrue(!mini.isTame() && mini.getVisualScale() == 0.55f
-                && mini.getExpelledStage() == AscarisEntity.EXPELLED_CAUTIOUS_CURLED, "Mini starts wild and curled");
-        host.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR));
-        mini.mobInteract(host, InteractionHand.MAIN_HAND);
-        h.assertTrue(mini.isTame() && mini.isOwnedBy(host), "One sweet tames the mini");
+        h.assertTrue(candy.isEmpty() && p.getAscarisExpulsion() == null
+                        && h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(4)).isEmpty(),
+                "An extra preventive dose also produces no entity");
+        assertProtection(h, host, 72_000);
+        h.succeed();
+    }
+
+    @GameTest(template = "test_empty", timeoutTicks = 40)
+    public void savedAdultDosesResumeButEarlyStagesNeverSpawn(GameTestHelper h) {
+        CompoundTag pending = new CompoundTag();
+        pending.putInt("Drug", AscarisInfectionController.DRUG_PAGODA);
+        pending.putInt("TicksLeft", 17);
+        for (int stage = 1; stage <= 4; stage++) {
+            pending.putInt("Stage", stage);
+            var task = AscarisInfectionController.ExpulsionTask.load(pending);
+            if (stage < 3) {
+                h.assertTrue(task == null, "Early infection cannot restore an adult expulsion");
+            } else {
+                h.assertTrue(task != null && task.needsSync() && pending.equals(task.save()),
+                        "Existing saves keep the dose, stage and remaining time of an adult expulsion");
+            }
+        }
         h.succeed();
     }
 
@@ -518,11 +534,18 @@ public class AscarisGameTests {
         h.assertTrue(!first.isAlive(), "Entered Ascaris entity removed from world");
 
         // 2. 领地意识：吞下野生虫卵胶囊不再安静无视，而是把一条野生小虫直接抽飞弹出体外且不累计感染！
-        int beforeCount = h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(6.0)).size();
+        var prior = h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(6.0));
         AscarisInfectionController.onFinishConsuming(host, new ItemStack(JRItems.ASCARIS_EGG_CAPSULE));
         h.assertTrue(((AscarisHost) (Object) host).getAscaris() == 0, "Territorial resident prevents wild infection");
-        int afterCount = h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(6.0)).size();
-        h.assertTrue(afterCount > beforeCount, "Territorial eviction ejects wild mini-ascaris out of host");
+        var spawned = h.getLevel().getEntitiesOfClass(AscarisEntity.class, host.getBoundingBox().inflate(6.0),
+                a -> !prior.contains(a));
+        h.assertTrue(spawned.size() == 1, "Territorial eviction still ejects one wild mini-Ascaris");
+        AscarisEntity mini = spawned.get(0);
+        h.assertTrue(!mini.isTame() && mini.getVisualScale() == 0.55f
+                && mini.getExpelledStage() == AscarisEntity.EXPELLED_CAUTIOUS_CURLED, "Mini starts wild and curled");
+        host.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SUGAR));
+        mini.mobInteract(host, InteractionHand.MAIN_HAND);
+        h.assertTrue(mini.isTame() && mini.isOwnedBy(host), "One sweet still tames a wild mini");
 
         // 3. 领地意识：尝试收进第二只已驯服蛔虫娘时，被原住民强行顶飞并缩成一团！
         AscarisEntity second = JREntities.ASCARIS.create(h.getLevel());

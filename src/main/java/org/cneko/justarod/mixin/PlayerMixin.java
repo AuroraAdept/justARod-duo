@@ -7,11 +7,11 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
-
-
 import org.cneko.justarod.JRNbtBridge;
 import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
+import org.cneko.justarod.ascaris.PausedAscaris;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.scale.CuteScaleController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Player.class)
-public abstract class PlayerMixin implements AscarisHost {
+public abstract class PlayerMixin implements AscarisHost, PausedAscaris.Holder {
     @Unique private static final EntityDataAccessor<Integer> JUSTAROD_INFECTION =
             SynchedEntityData.defineId(Player.class, EntityDataSerializers.INT);
     @Unique private static final EntityDataAccessor<Boolean> JUSTAROD_HOSTED =
@@ -30,6 +30,7 @@ public abstract class PlayerMixin implements AscarisHost {
     @Unique private int justarod$infectionTicks;
     @Unique private AscarisInfectionController.ExpulsionTask justarod$expulsion;
     @Unique private CompoundTag justarod$hosted;
+    @Unique private PausedAscaris justarod$paused;
 
     @Inject(method = "defineSynchedData", at = @At("TAIL"))
     private void justarod$defineData(CallbackInfo ci) {
@@ -40,12 +41,14 @@ public abstract class PlayerMixin implements AscarisHost {
 
     @Override
     public int getAscaris() {
+        if (!JRConfig.ascarisEnabled()) return 0;
         Player player = (Player) (Object) this;
         return player.level().isClientSide ? player.getEntityData().get(JUSTAROD_INFECTION) : justarod$infectionTicks;
     }
 
     @Override
     public void setAscaris(int ticks) {
+        if (!JRConfig.ascarisEnabled()) return;
         int next = Math.max(0, ticks);
         // Sync stage changes immediately. The HUD needs only one time update per second.
         if (next % 20 == 0 || Math.abs(next - justarod$infectionTicks) > 1
@@ -60,11 +63,12 @@ public abstract class PlayerMixin implements AscarisHost {
 
     @Override
     public AscarisInfectionController.ExpulsionTask getAscarisExpulsion() {
-        return justarod$expulsion;
+        return JRConfig.ascarisEnabled() ? justarod$expulsion : null;
     }
 
     @Override
     public void setAscarisExpulsion(AscarisInfectionController.ExpulsionTask task) {
+        if (!JRConfig.ascarisEnabled()) return;
         // A stage III dose may finish during stage IV, but the reverse indicates stale data.
         justarod$expulsion = task != null && AscarisInfectionController.stageOf(justarod$infectionTicks) >= task.stage()
                 ? task : null;
@@ -72,30 +76,50 @@ public abstract class PlayerMixin implements AscarisHost {
 
     @Override
     public CompoundTag getHostedAscarisNbt() {
-        return justarod$hosted;
+        return JRConfig.ascarisEnabled() ? justarod$hosted : null;
     }
 
     @Override
     public void setHostedAscarisNbt(CompoundTag tag) {
+        if (!JRConfig.ascarisEnabled()) return;
         justarod$hosted = tag == null || tag.isEmpty() ? null : tag;
         ((Player) (Object) this).getEntityData().set(JUSTAROD_HOSTED, justarod$hosted != null);
     }
 
     @Override
     public boolean hasHostedAscaris() {
-        return ((Player) (Object) this).getEntityData().get(JUSTAROD_HOSTED);
+        return JRConfig.ascarisEnabled() && ((Player) (Object) this).getEntityData().get(JUSTAROD_HOSTED);
     }
 
-    @Inject(method = "readAdditionalSaveData", at = @At("HEAD"))
+    @Override
+    public PausedAscaris justarod$getPausedAscaris() {
+        return justarod$paused;
+    }
+
+    @Override
+    public void justarod$setPausedAscaris(PausedAscaris snapshot) {
+        justarod$paused = snapshot;
+    }
+
+    @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void justarod$load(CompoundTag input, CallbackInfo ci) {
         CompoundTag tag = JRNbtBridge.read(input);
+        if (!JRConfig.ascarisEnabled()) {
+            justarod$paused = PausedAscaris.capture((Player) (Object) this, tag);
+            return;
+        }
+        justarod$paused = null;
         setAscaris(JRNbtBridge.getIntOr(tag, "Ascaris", 0));
         setAscarisExpulsion(AscarisInfectionController.ExpulsionTask.load(tag.getCompound("Expulsion")));
         setHostedAscarisNbt(tag.getCompound("HostedAscaris").copy());
     }
 
-    @Inject(method = "addAdditionalSaveData", at = @At("HEAD"))
+    @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void justarod$save(CompoundTag output, CallbackInfo ci) {
+        if (justarod$paused != null) {
+            justarod$paused.save(output);
+            return;
+        }
         CompoundTag tag = new CompoundTag();
         if (justarod$infectionTicks > 0) tag.putInt("Ascaris", justarod$infectionTicks);
         if (justarod$expulsion != null) tag.put("Expulsion", justarod$expulsion.save());

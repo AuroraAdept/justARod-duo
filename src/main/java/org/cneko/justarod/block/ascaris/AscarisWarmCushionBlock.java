@@ -23,6 +23,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.cneko.justarod.body.AscarisBodyInteractions;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.Map;
 import java.util.UUID;
@@ -51,12 +52,13 @@ public class AscarisWarmCushionBlock extends AscarisTissueBlock {
 
     @Override
     public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float fallDistance) {
-        entity.causeFallDamage(fallDistance, 0.15f, level.damageSources().fall());
+        if (JRConfig.ascarisEnabled()) entity.causeFallDamage(fallDistance, 0.15f, level.damageSources().fall());
+        else super.fallOn(level, state, pos, entity, fallDistance);
     }
 
     @Override
     public void updateEntityAfterFallOn(BlockGetter level, Entity entity) {
-        if (entity.isSuppressingBounce()) {
+        if (!JRConfig.ascarisEnabled() || entity.isSuppressingBounce()) {
             super.updateEntityAfterFallOn(level, entity);
             return;
         }

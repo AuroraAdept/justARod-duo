@@ -5,7 +5,9 @@ import net.minecraft.client.model.AbstractZombieModel;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.util.Mth;
 import org.cneko.justarod.client.maggot.ZombieErosionAccess;
+import org.cneko.justarod.config.JRConfig;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -15,10 +17,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(AbstractZombieModel.class)
 public abstract class ZombieErosionModelMixin {
+    @Unique private boolean justarod$erosionApplied;
 
     // 模型在同一帧会被不同僵尸复用。先清除上一只的偏移、缩放和隐藏状态。
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/monster/Monster;FFFFF)V", at = @At("HEAD"))
     private void justarod$resetErosion(CallbackInfo ci) {
+        // A renderer may outlive the previous world. Undo our last pose once, even if the new server disabled it.
+        if (!justarod$erosionApplied) return;
+        justarod$erosionApplied = false;
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
         for (var part : java.util.List.of(model.head, model.hat, model.body, model.leftArm, model.rightArm,
                 model.leftLeg, model.rightLeg)) {
@@ -32,9 +38,10 @@ public abstract class ZombieErosionModelMixin {
     private void justarod$erodeZombieLimbs(Monster state, float swing, float amount, float ageInTicks,
                                            float yaw, float pitch, CallbackInfo ci) {
         HumanoidModel<?> model = (HumanoidModel<?>) (Object) this;
-        if (!(state instanceof ZombieErosionAccess access)) return;
+        if (!JRConfig.maggotEnabled() || !(state instanceof ZombieErosionAccess access)) return;
         float erosion = access.justarod$getErosion();
         if (erosion <= 0.0f) return;
+        justarod$erosionApplied = true;
 
         float jitter = Mth.sin(ageInTicks * 1.35f) * 0.10f * erosion;
 

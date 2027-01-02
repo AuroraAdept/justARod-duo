@@ -4,6 +4,7 @@ import net.minecraftforge.common.ForgeMod;
 import java.nio.charset.StandardCharsets;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -12,7 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import org.cneko.justarod.JRAttributes;
 import org.cneko.justarod.Justarod;
 import org.cneko.justarod.body.BodyWorld;
-import org.cneko.justarod.config.JRConfig;
 
 import java.util.Map;
 import java.util.UUID;
@@ -116,12 +116,41 @@ public final class CuteScaleController {
         applyScale(player, current);
     }
 
-    /** 立即设置基础值并立刻对齐（供测试与指令使用） */
+    /** 在属性副本上预演玩家在体外的最终物理倍率，保留其他模组的修饰符。 */
+    public static float projectedScale(Player player, double targetBase) {
+        AttributeInstance cute = player.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
+        AttributeInstance size = player.getAttribute(JRAttributes.SCALE);
+        if (cute == null || size == null) return physicalScale(player);
+        AttributeInstance nextCute = new AttributeInstance(cute.getAttribute(), ignored -> {});
+        nextCute.replaceFrom(cute);
+        nextCute.setBaseValue(Mth.clamp(targetBase, MIN_SCALE, MAX_SCALE));
+        AttributeInstance nextSize = new AttributeInstance(size.getAttribute(), ignored -> {});
+        nextSize.replaceFrom(size);
+        nextSize.removeModifier(MOD_SCALE);
+        nextSize.removeModifier(MOD_BODY_SCALE);
+        float factor = (float) nextCute.getValue();
+        if (Math.abs(factor - 1.0f) >= 0.003f) {
+            nextSize.addTransientModifier(new AttributeModifier(MOD_SCALE, "JustARod scale",
+                    factor - 1.0, AttributeModifier.Operation.MULTIPLY_BASE));
+        }
+        return (float) nextSize.getValue();
+    }
+
+    /** 即使玩家正趴着或潜行，长大时也要留够站起来的空间。变小始终允许。 */
+    public static boolean hasSpaceAtScale(Player player, double target) {
+        float current = physicalScale(player);
+        float proposed = projectedScale(player, target);
+        if (proposed <= current) return true;
+        var standing = player.getDimensions(Pose.STANDING).scale(proposed / current);
+        return player.level().noCollision(player, standing.makeBoundingBox(player.position()).deflate(1.0e-7));
+    }
+
+    /** 立即设置基础值并立刻对齐，确保体型糖校验空间后不会在过渡期间走进低矮通道。 */
     public static void setCuteScaleImmediate(Player player, double targetScale) {
         AttributeInstance cuteAttr = player.getAttribute(JRAttributes.PLAYER_CUTE_SCALE);
         if (cuteAttr == null) return;
-        float clamped = Mth.clamp((float) targetScale, MIN_SCALE, MAX_SCALE);
-        cuteAttr.setBaseValue(clamped);
+        cuteAttr.setBaseValue(Mth.clamp(targetScale, MIN_SCALE, MAX_SCALE));
+        float clamped = getCuteScale(player);
         SMOOTH_SCALE.put(player.getUUID(), clamped);
         if (Math.abs(clamped - 1.0f) < 0.003f) {
             SMOOTH_SCALE.remove(player.getUUID());
@@ -132,6 +161,12 @@ public final class CuteScaleController {
 
     public static void refreshBodyScale(Player player) {
         applyScale(player, SMOOTH_SCALE.getOrDefault(player.getUUID(), getCuteScale(player)));
+    }
+
+    public static void restorePlayerScale(Player player) {
+        // A replacement ServerPlayer keeps the UUID, but any old interpolation belongs to the previous entity.
+        SMOOTH_SCALE.remove(player.getUUID());
+        applyScale(player, getCuteScale(player));
     }
 
     public static void onPlayerRemoved(UUID uuid) {
@@ -146,7 +181,8 @@ public final class CuteScaleController {
             putTransient(player, JRAttributes.SCALE, MOD_SCALE, scale - 1.0,
                     AttributeModifier.Operation.MULTIPLY_BASE);
         }
-        boolean insideBody = player.isAlive() && player.level().dimension().equals(BodyWorld.DIMENSION) && JRConfig.isInsideBodyEnabled();
+        // Even after disabling visits, keep the temporary fit until the return teleport succeeds.
+        boolean insideBody = player.isAlive() && player.level().dimension().equals(BodyWorld.DIMENSION);
         if (insideBody) {
             limitBodyScale(player);
             scale = physicalScale(player);

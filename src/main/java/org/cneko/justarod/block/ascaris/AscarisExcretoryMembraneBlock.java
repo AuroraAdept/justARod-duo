@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -40,7 +41,7 @@ public class AscarisExcretoryMembraneBlock extends AscarisMembraneBlock {
 
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!JRConfig.ascarisEnabled() || hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
         if (level.isClientSide) {
             return InteractionResult.SUCCESS;
         }

@@ -20,6 +20,7 @@ import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisHostController;
 import org.cneko.justarod.ascaris.AscarisPoseState;
 import org.cneko.justarod.sound.JRSounds;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.function.Consumer;
 
@@ -30,6 +31,7 @@ public final class AscarisBellItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level world, Player user, InteractionHand hand) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResultHolder.pass(user.getItemInHand(hand));
         if (!(world instanceof ServerLevel level) || !(user instanceof ServerPlayer player)) return new InteractionResultHolder<>(InteractionResult.SUCCESS, user.getItemInHand(hand));
         player.getCooldowns().addCooldown(this, 20);
         boolean hosted = AscarisHostController.hasHostedAscaris(player);

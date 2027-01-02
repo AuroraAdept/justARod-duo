@@ -20,6 +20,9 @@
   },
   "conditions": [
     {
+      "type": "justarod:maggot_enabled"
+    },
+    {
       "type": "justarod:maggot_cooking"
     }
   ]

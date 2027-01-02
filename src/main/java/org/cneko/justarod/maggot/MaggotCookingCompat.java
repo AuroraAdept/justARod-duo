@@ -65,7 +65,7 @@ public final class MaggotCookingCompat {
 
     /** 识别指定方块是否是支持的活烹厨具 */
     public static CookwareKind identifyCookware(BlockState state) {
-        if (state.isAir()) return CookwareKind.NONE;
+        if (!JRConfig.maggotEnabled() || state.isAir()) return CookwareKind.NONE;
         Block block = state.getBlock();
         if (block instanceof MaggotCookingPotBlock) {
             return CookwareKind.JR_POT;

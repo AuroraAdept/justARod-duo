@@ -116,6 +116,7 @@ public final class MaggotCookingController {
     /** 检查指定厨具方块位置是否已经有一只正在烹煮的蛆娘 */
     @Nullable
     public static MaggotEntity findCookingMaggotAt(Level level, BlockPos pos) {
+        if (!JRConfig.maggotEnabled()) return null;
         AABB box = new AABB(pos).inflate(0.85, 1.35, 0.85);
         List<MaggotEntity> list = level.getEntitiesOfClass(MaggotEntity.class, box,
                 m -> m.isAlive() && m.isBeingCooked() && pos.equals(m.getCookingPotPos()));
@@ -240,6 +241,8 @@ public final class MaggotCookingController {
 
     /** 每 tick 驱动锅内活体蛆娘的发抖挣扎、粒子蒸汽、音效、越狱判定、温泉反转与最终出锅！ */
     public static void tickCookingMaggot(ServerLevel level, MaggotEntity maggot) {
+        // A disabled module pauses the event. Disabling only cooking still rescues her below.
+        if (!JRConfig.maggotEnabled()) return;
         if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
             maggot.accidents.tickCauldron(level);
             return;
@@ -618,6 +621,7 @@ public final class MaggotCookingController {
 
     /** 把正在锅里发抖的活体蛆娘捞出来营救！ */
     public static void rescueMaggot(ServerLevel level, MaggotEntity maggot, @Nullable Player rescuer, boolean manualRescue) {
+        if (!JRConfig.maggotEnabled()) return;
         if (maggot.getCookMode() == MaggotEntity.COOK_MODE_ESCAPE) {
             maggot.accidents.rescue(level, manualRescue ? rescuer : null);
             return;

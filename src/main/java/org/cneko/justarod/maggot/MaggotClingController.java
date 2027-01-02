@@ -21,7 +21,7 @@ public final class MaggotClingController {
 
 
     public static void handle(ServerPlayer player, MaggotActionPayload payload) {
-        if (player == null || !player.isAlive() || player.isSpectator()) return;
+        if (!JRConfig.maggotEnabled() || player == null || !player.isAlive() || player.isSpectator()) return;
         if (!(player.level() instanceof ServerLevel level)) return;
 
         switch (payload.action()) {

@@ -17,5 +17,10 @@
   "result": {
     "item": "justarod:ascaris_egg_capsule",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:ascaris_enabled"
+    }
+  ]
 }

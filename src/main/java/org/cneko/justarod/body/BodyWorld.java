@@ -17,11 +17,17 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
+import org.cneko.justarod.JRAttributes;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisHostController;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
@@ -37,10 +43,9 @@ import org.cneko.justarod.sound.JRSounds;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashSet;
-import java.util.Map;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Server-authoritative entry, return, reset and confinement for the body dimension. */
 public final class BodyWorld {
@@ -55,24 +60,21 @@ public final class BodyWorld {
     private static final DustParticleOptions WHITE_DUST = new DustParticleOptions(Vec3.fromRGB24(0xFFF2F7).toVector3f(), 0.85f);
     private static final DustParticleOptions YANDERE_DUST = new DustParticleOptions(Vec3.fromRGB24(0xC2184E).toVector3f(), 1.0f);
     private static final DustParticleOptions WARM_PEACH = new DustParticleOptions(Vec3.fromRGB24(0xFFD8B0).toVector3f(), 0.9f);
-    private static final Map<UUID, PendingHostSync> PENDING_HOST_SYNCS = new ConcurrentHashMap<>();
-
-    private static final class PendingHostSync {
-        final BodyRegionData.Visit visit;
-        final int obsession;
-        final int hunger;
-        int ttlTicks = 50;
-
-        PendingHostSync(BodyRegionData.Visit visit, int obsession, int hunger) {
-            this.visit = visit;
-            this.obsession = obsession;
-            this.hunger = hunger;
-        }
-    }
 
     private BodyWorld() { }
 
+    /** The host may first load several restarts after its last visitor returned. */
+    public static void restoreHostStats(AscarisEntity host) {
+        if (!JRConfig.ascarisEnabled() || !(host.level() instanceof ServerLevel level) || !host.isAlive()) return;
+        var stats = BodyRegionData.get(level.getServer()).takeHostStats(host.getBodyRegionOwnerUuid());
+        if (stats != null) {
+            host.setObsession(stats.obsession());
+            host.setHunger(stats.hunger());
+        }
+    }
+
     public static void handleTravel(ServerPlayer visitor, BodyTravelPayload payload) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (payload.route() == BodyTravelPayload.EXIT) {
             requestHotkeyExit(visitor);
             return;
@@ -88,6 +90,7 @@ public final class BodyWorld {
     /** 按下 J 快捷键尝试离开体内：在粉白蛔虫娘体内的生存/冒险模式禁用快捷键，引导从口腔/肛门离开！ */
     public static boolean requestHotkeyExit(ServerPlayer visitor) {
         if (!visitor.isAlive()) return false;
+        if (!JRConfig.isInsideBodyEnabled()) return exit(visitor);
         MinecraftServer server = ((ServerLevel) visitor.level()).getServer();
         BodyRegionData.Visit visit = BodyRegionData.get(server).visit(visitor.getUUID());
         if (visit != null && visit.isAscaris() && !visitor.isCreative() && !visitor.isSpectator()) {
@@ -116,13 +119,13 @@ public final class BodyWorld {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             onPlayerDisconnect(player);
         }
-        PENDING_HOST_SYNCS.clear();
     }
 
     /** Called at the end of ServerPlayer.die. */
     public static void onPlayerDeath(ServerPlayer player) {
         BodyChunkPreparation.cancelWorldChange(player.server, player);
         AscarisNeuralLinkController.onPlayerDeath(player);
+        if (!JRConfig.ascarisEnabled()) return;
         AscarisInfectionController.cancelExpulsion(player);
         MinecraftServer server = ((ServerLevel) player.level()).getServer();
         BodyRegionData data = BodyRegionData.get(server);
@@ -135,6 +138,7 @@ public final class BodyWorld {
 
     /** Called when an Ascaris-chan dies: retires her body region and ejects all online visitors safely. */
     public static void onAscarisDeath(AscarisEntity ascaris) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return;
         MinecraftServer server = level.getServer();
         UUID ownerUuid = ascaris.getBodyRegionOwnerUuid();
@@ -148,6 +152,7 @@ public final class BodyWorld {
 
     /** 是否有在线存活访客正待在该粉白蛔虫娘的体内世界（含神经视窗连接期间） */
     public static boolean hasVisitorsOfAscaris(AscarisEntity ascaris) {
+        if (!JRConfig.ascarisEnabled()) return false;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return false;
         MinecraftServer server = level.getServer();
         UUID ownerUuid = ascaris.getBodyRegionOwnerUuid();
@@ -165,12 +170,14 @@ public final class BodyWorld {
 
     /** Called when an Ascaris-chan is permanently discarded (not chunk-unloaded): ejects online visitors without wiping region. */
     public static void onAscarisRemoved(AscarisEntity ascaris) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return;
         exitVisitorsOfHost(level.getServer(), ascaris.getBodyRegionOwnerUuid(), ascaris, "body.ascaris.host_gone");
     }
 
     /** Ejects visitors when Ascaris-chan enters a player host's body (prevents nested vanish). */
     public static void exitVisitorsOfAscaris(AscarisEntity ascaris, @Nullable String reasonKey) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return;
         exitVisitorsOfHost(level.getServer(), ascaris.getBodyRegionOwnerUuid(), ascaris, reasonKey);
     }
@@ -182,6 +189,7 @@ public final class BodyWorld {
 
     /** Someone outside fed Ascaris-chan a specific sweet treat -> replenish matching flavor chyme, gently self-heal walls & share sweetness! */
     public static void onAscarisFedSweet(AscarisEntity ascaris, ItemStack treat) {
+        if (!JRConfig.ascarisEnabled()) return;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return;
         MinecraftServer server = level.getServer();
         BodyRegionData data = BodyRegionData.get(server);
@@ -217,6 +225,7 @@ public final class BodyWorld {
 
     /** Reverse deworming comedy: feeding pagoda candy / albendazole to Ascaris-chan expels visitors inside her! */
     public static int expelVisitorsFromAscaris(AscarisEntity ascaris, @Nullable net.minecraft.world.entity.player.Player medic, boolean harsh) {
+        if (!JRConfig.ascarisEnabled()) return 0;
         if (ascaris == null || !(ascaris.level() instanceof ServerLevel level)) return 0;
         MinecraftServer server = level.getServer();
         BodyRegionData data = BodyRegionData.get(server);
@@ -476,6 +485,7 @@ public final class BodyWorld {
 
     public static boolean exit(ServerPlayer visitor) {
         if (!visitor.isAlive()) return false;
+        if (!JRConfig.isInsideBodyEnabled()) return forceExit(visitor, null, "body.disabled", false, false);
         MinecraftServer server = ((ServerLevel) visitor.level()).getServer();
         BodyRegionData data = BodyRegionData.get(server);
         BodyRegionData.Visit visit = data.visit(visitor.getUUID());
@@ -538,14 +548,24 @@ public final class BodyWorld {
         ServerLevel destination = null;
         double x = 0, y = 0, z = 0;
         float yaw = visitor.getYRot(), pitch = visitor.getXRot();
+        boolean enabled = JRConfig.ascarisEnabled();
+        // Body visits temporarily clamp the player's size. Account for a growth candy still in effect.
+        float outsideScale = CuteScaleController.projectedScale(visitor,
+                visitor.getAttributeBaseValue(JRAttributes.PLAYER_CUTE_SCALE));
+        boolean checkLanding = !enabled || outsideScale > 1.0f;
+        EntityDimensions landingSize = visitor.getDimensions(Pose.STANDING)
+                .scale(outsideScale / CuteScaleController.physicalScale(visitor));
 
-        // 优先直接出现在当前存活的宿主身边（无论宿主是粉白蛔虫娘还是玩家，哪怕宿主走远、站在草丛/台阶/水里或悬空，都不会误传回出生点！）
-        if (visit != null && visit.isAscaris()) {
+        // Prefer the active host's side, then the recorded origin, then the world spawn.
+        if (enabled && visit != null && visit.isAscaris()) {
             AscarisEntity host = liveAscaris != null ? liveAscaris : findAscarisHost(server, visit);
             if (host != null && host.level() instanceof ServerLevel hostLevel && !hostLevel.dimension().equals(DIMENSION)) {
                 Vec3 exitPos = findExitBesideHost(hostLevel, host, expelledByDewormer ? 1.2 : 1.0);
-                destination = hostLevel;
-                x = exitPos.x; y = exitPos.y; z = exitPos.z;
+                if (checkLanding) exitPos = recoveryLanding(visitor, hostLevel, exitPos, landingSize);
+                if (exitPos != null) {
+                    destination = hostLevel;
+                    x = exitPos.x; y = exitPos.y; z = exitPos.z;
+                }
             }
         }
 
@@ -553,10 +573,14 @@ public final class BodyWorld {
             try {
                 ResourceLocation id = ResourceLocation.parse(visit.origin());
                 ServerLevel orig = server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
-                if (orig != null && !orig.dimension().equals(DIMENSION) && canStandAt(orig, visit.x(), visit.y(), visit.z())) {
-                    destination = orig;
-                    x = visit.x(); y = visit.y(); z = visit.z();
-                    yaw = visit.yaw(); pitch = visit.pitch();
+                if (orig != null && !orig.dimension().equals(DIMENSION)) {
+                    Vec3 origin = new Vec3(visit.x(), visit.y(), visit.z());
+                    Vec3 landing = checkLanding ? recoveryLanding(visitor, orig, origin, landingSize) : origin;
+                    if (landing != null && (checkLanding || canStandAt(orig, landing.x, landing.y, landing.z))) {
+                        destination = orig;
+                        x = landing.x; y = landing.y; z = landing.z;
+                        yaw = visit.yaw(); pitch = visit.pitch();
+                    }
                 }
             } catch (Exception ignored) { }
         }
@@ -564,28 +588,45 @@ public final class BodyWorld {
             destination = server.overworld();
             BlockPos spawn = destination.getSharedSpawnPos();
             x = spawn.getX() + 0.5; y = spawn.getY() + 1; z = spawn.getZ() + 0.5;
+            if (checkLanding) {
+                Vec3 landing = recoveryLanding(visitor, destination, new Vec3(x, y, z), landingSize);
+                if (landing == null) {
+                    BlockPos surface = destination.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn);
+                    landing = recoveryLanding(visitor, destination, Vec3.atBottomCenterOf(surface), landingSize);
+                }
+                if (landing != null) {
+                    x = landing.x; y = landing.y; z = landing.z;
+                }
+            }
         }
 
         boolean moved = teleport(visitor, destination, x, y, z, yaw, pitch);
         if (moved) {
             AscarisBodyInteractions.clearPlayerState(visitor.getUUID());
+            if (visit != null && visit.isAscaris()) {
+                AscarisEntity syncedHost = liveAscaris != null ? liveAscaris : findAscarisHost(server, visit);
+                if (syncedHost == null) {
+                    data.deferHostStats(visit);
+                } else if (syncedHost.isAlive()) {
+                    syncedHost.setObsession(visit.hostObsession());
+                    syncedHost.setHunger(visit.hostHunger());
+                }
+            }
+            data.removeVisit(visitor.getUUID());
+            server.overworld().getDataStorage().save();
+            if (!enabled) {
+                // Configuration recovery must not grant warmth or run companion interactions.
+                visitor.resetFallDistance();
+                visitor.setDeltaMovement(Vec3.ZERO);
+                visitor.hurtMarked = true;
+                visitor.sendSystemMessage(Component.translatable("body.disabled"));
+                return true;
+            }
             JRPackets.send(visitor, new AscarisVisualEventPayload(
                     AscarisVisualEventPayload.EVENT_BODY_WARMTH, visitor.getId(), 0, 0));
             AscarisPhysiologyEngine.clearClientPhysiology(visitor);
 
-            data.removeVisit(visitor.getUUID());
-            server.overworld().getDataStorage().save();
-
             if (visit != null && visit.isAscaris()) {
-                // 单人模式下传送回主世界后实体区块可能延迟 1~2 tick 重载，立即尝试同步并在未加载时挂起延迟同步！
-                AscarisEntity syncedHost = liveAscaris != null ? liveAscaris : findAscarisHost(server, visit);
-                if (syncedHost != null && syncedHost.isAlive()) {
-                    syncedHost.setObsession(visit.hostObsession());
-                    syncedHost.setHunger(visit.hostHunger());
-                } else {
-                    PENDING_HOST_SYNCS.put(visit.host(), new PendingHostSync(visit, visit.hostObsession(), visit.hostHunger()));
-                }
-
                 destination.playSound(null, visitor.blockPosition(), JRSounds.ASCARIS_SLITHER, SoundSource.PLAYERS, 0.9f, 1.05f);
                 destination.sendParticles(PINK_DUST, visitor.getX(), visitor.getY() + 0.7, visitor.getZ(),
                         expelledByDewormer ? 26 : 14, 0.45, 0.4, 0.45, 0.06);
@@ -615,6 +656,7 @@ public final class BodyWorld {
     }
 
     public static boolean reset(MinecraftServer server, UUID host) {
+        if (!JRConfig.ascarisEnabled()) return false;
         BodyRegionData data = BodyRegionData.get(server);
         if (data.currentRegion(host) == null) return false;
         try {
@@ -647,18 +689,13 @@ public final class BodyWorld {
     }
 
     public static void tick(MinecraftServer server) {
-        if (!PENDING_HOST_SYNCS.isEmpty()) {
-            for (var entry : Map.copyOf(PENDING_HOST_SYNCS).entrySet()) {
-                PendingHostSync sync = entry.getValue();
-                AscarisEntity reloaded = findAscarisHost(server, sync.visit);
-                if (reloaded != null && reloaded.isAlive()) {
-                    reloaded.setObsession(sync.obsession);
-                    reloaded.setHunger(sync.hunger);
-                    PENDING_HOST_SYNCS.remove(entry.getKey());
-                } else if (--sync.ttlTicks <= 0) {
-                    PENDING_HOST_SYNCS.remove(entry.getKey());
-                }
+        if (!JRConfig.ascarisEnabled()) {
+            // Offline players can still log back into this dimension. Teleport mutates its player list.
+            ServerLevel body = server.getLevel(DIMENSION);
+            if (body != null && !body.players().isEmpty()) {
+                for (ServerPlayer player : List.copyOf(body.players())) exit(player);
             }
+            return;
         }
         BodyRegionData data = BodyRegionData.get(server);
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -752,7 +789,7 @@ public final class BodyWorld {
 
     @Nullable
     public static AscarisEntity findAscarisHost(MinecraftServer server, BodyRegionData.Visit visit) {
-        if (visit == null || !visit.isAscaris()) return null;
+        if (!JRConfig.ascarisEnabled() || visit == null || !visit.isAscaris()) return null;
         for (ServerLevel level : server.getAllLevels()) {
             if (level.dimension().equals(DIMENSION)) continue;
             Entity byRuntime = level.getEntity(visit.hostEntityUuid());
@@ -785,6 +822,24 @@ public final class BodyWorld {
             }
         }
         return new Vec3(host.getX(), host.getY() + 0.05, host.getZ());
+    }
+
+    /** The saved room may have been blocked since entry. Check the player's outside size, too. */
+    @Nullable
+    private static Vec3 recoveryLanding(ServerPlayer visitor, ServerLevel level, Vec3 origin, EntityDimensions dimensions) {
+        BlockPos center = BlockPos.containing(origin);
+        if (!level.isInWorldBounds(center) || !level.getWorldBorder().isWithinBounds(center)) return null;
+        for (BlockPos pos : BlockPos.withinManhattan(center, 3, 3, 3)) {
+            Vec3 candidate = DismountHelper.findSafeDismountLocation(EntityType.PLAYER, level, pos, true);
+            if (candidate == null) continue;
+            if (pos.equals(center) && Math.abs(candidate.y - origin.y) < 0.001) {
+                var exact = dimensions.makeBoundingBox(origin);
+                if (level.noCollision(visitor, exact) && !level.containsAnyLiquid(exact)) return origin;
+            }
+            var box = dimensions.makeBoundingBox(candidate);
+            if (level.noCollision(visitor, box) && !level.containsAnyLiquid(box)) return candidate;
+        }
+        return null;
     }
 
     private static boolean canStandAt(ServerLevel level, double x, double y, double z) {

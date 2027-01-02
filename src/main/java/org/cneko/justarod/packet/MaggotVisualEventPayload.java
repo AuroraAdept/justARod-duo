@@ -9,7 +9,6 @@ public record MaggotVisualEventPayload(int eventType, int entityId, int param, i
     public static final int EVENT_TASTE_BITE = 3;
     public static final int EVENT_SWARM_CLING_SYNC = 4;
     public static final int EVENT_OPEN_CLING_MENU = 5;
-    public static final int EVENT_COOKING_SETTING = 6;
 
     public static MaggotVisualEventPayload read(FriendlyByteBuf buf) {
         return new MaggotVisualEventPayload(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());

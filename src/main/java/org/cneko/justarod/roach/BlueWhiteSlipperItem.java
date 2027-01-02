@@ -15,6 +15,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.List;
 
@@ -26,6 +27,7 @@ public class BlueWhiteSlipperItem extends Item {
 
     @Override
     public boolean onLeftClickEntity(ItemStack stack, Player player, Entity target) {
+        if (!JRConfig.roachEnabled()) return false;
         // 家人免疫主人的拖鞋伤害，原版此时不会调用 hurtEnemy，需单独触发玩闹反应。
         if (target instanceof CockroachEntity roach && roach.isAlive() && roach.isFamily() && roach.isOwnedBy(player)) {
             if (!player.level().isClientSide) {
@@ -38,6 +40,7 @@ public class BlueWhiteSlipperItem extends Item {
 
     @Override
     public boolean hurtEnemy(ItemStack stack, LivingEntity target, LivingEntity attacker) {
+        if (!JRConfig.roachEnabled()) return false;
         if (target instanceof CockroachEntity roach) {
             roach.onSlappedBySlipper(attacker instanceof Player p ? p : null);
         }
@@ -48,6 +51,7 @@ public class BlueWhiteSlipperItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+        if (!JRConfig.roachEnabled()) return InteractionResultHolder.pass(stack);
         if (level instanceof ServerLevel sl) {
             ThrownSlipperEntity projectile = new ThrownSlipperEntity(sl, player, stack);
             projectile.shootFromRotation(player, player.getXRot(), player.getYRot(), 0.0f, 1.35f, 1.0f);

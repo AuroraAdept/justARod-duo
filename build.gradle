@@ -16,9 +16,20 @@ group = 'org.cneko.justarod'
 base.archivesName = "JustARod-forge-${minecraft_version}"
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-def clientGameTest = project.hasProperty('clientGameTest')
+// Each phase launches a new JVM against the same throwaway test world.
+def cycle = project.findProperty('moduleCycle')
+def cycleMasks = [seed: 7, off: 0, maggot: 2, restore: 7, exit: 6, verify: 7]
+if (cycle != null && !cycleMasks.containsKey(cycle)) throw new GradleException("Unknown moduleCycle stage")
+def clientGameTest = project.hasProperty('clientGameTest') || cycle != null
+def clientTestDir = file(cycle != null ? 'run/clientModuleTest' : 'run/clientGameTest')
 def fullCookingTest = project.hasProperty('fullCookingTest')
-def gameTestDir = file(fullCookingTest ? 'run/fullCookingGameTestServer' : 'run/gameTestServer')
+def moduleTest = project.hasProperty('moduleTest')
+def moduleMask = (project.findProperty('moduleMask') ?: '0').toInteger()
+if (moduleTest && (moduleMask < 0 || moduleMask > 7 || fullCookingTest)) {
+    throw new GradleException('Use -PmoduleTest -PmoduleMask=0..7 separately from -PfullCookingTest')
+}
+def gameTestDir = file(moduleTest ? "run/moduleTests/${moduleMask}" :
+        (fullCookingTest ? 'run/fullCookingGameTestServer' : 'run/gameTestServer'))
 
 minecraft {
     mappings channel: 'official', version: minecraft_version
@@ -32,7 +43,8 @@ minecraft {
         }
         client {
             if (clientGameTest) {
-                workingDirectory project.file('run/clientGameTest')
+                workingDirectory clientTestDir
+                if (cycle != null) property 'justarod.moduleCycle', cycle
                 property 'justarod.clientGameTest', 'true'
                 args '--username', 'DuoTester', '--width', '1100', '--height', '674'
             }
@@ -41,6 +53,7 @@ minecraft {
         gameTestServer {
             property 'forge.enabledGameTestNamespaces', 'justarod'
             workingDirectory gameTestDir
+            if (moduleTest) property 'justarod.test.modules', moduleMask.toString()
             // Residents, chest markers and dropped items persist outside individual test structures.
             args '--world', "justarod-test-${UUID.randomUUID()}"
         }
@@ -49,13 +62,33 @@ minecraft {
 
 if (gradle.startParameter.taskNames.any { it.endsWith('runGameTestServer') } || project.hasProperty('withGameTests')) {
     sourceSets.main.java.srcDir 'src/gametest/java'
+    if (moduleTest) {
+        sourceSets.main.java.exclude { f ->
+            !f.directory && f.file.path.replace(File.separator, '/').contains('/src/gametest/java/') &&
+                    !(f.name in ['ModuleGameTests.java', 'ScaleCandyGameTests.java', 'MockPlayers.java'])
+        }
+    } else {
+        sourceSets.main.java.exclude '**/ModuleGameTests.java'
+    }
     sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
+
+// Only the isolated automated test instances receive generated configs.
+def writeModuleTestConfig = { File dir, int mask ->
+    def config = new File(dir, 'config/justarod.json')
+    config.parentFile.mkdirs()
+    config.setText(groovy.json.JsonOutput.toJson([
+        'modules.ascaris': (mask & 1) != 0,
+        'modules.maggot': (mask & 2) != 0,
+        'modules.roach': (mask & 4) != 0
+    ]) + '\n', 'UTF-8')
 }
 
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
         gameTestDir.mkdirs()
         new File(gameTestDir, 'server.properties').createNewFile()
+        if (moduleTest) writeModuleTestConfig(gameTestDir, moduleMask)
         if (fullCookingTest) {
             def config = new File(gameTestDir, 'config/justarod.json')
             if (!config.exists()) {
@@ -72,10 +105,11 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
 if (clientGameTest) {
     sourceSets.main.java.srcDir 'src/clienttest/java'
     tasks.matching { it.name == 'runClient' }.configureEach {
-        def marker = file('run/clientGameTest/justarod.passed')
+        def marker = new File(clientTestDir, 'justarod.passed')
         doFirst {
             marker.delete()
-            def options = file('run/clientGameTest/options.txt')
+            if (cycle != null) writeModuleTestConfig(clientTestDir, cycleMasks[cycle])
+            def options = new File(clientTestDir, 'options.txt')
             if (!options.exists()) {
                 options.parentFile.mkdirs()
                 options.setText('onboardAccessibility:false\nsoundCategory_master:0.0\n', 'UTF-8')

@@ -8,6 +8,7 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.cneko.justarod.Justarod;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.packet.JRPackets;
 import org.cneko.justarod.packet.RoachInputPayload;
 import org.cneko.justarod.roach.CockroachEntity;
@@ -63,6 +64,7 @@ public final class RoachClientInput {
 
     @SubscribeEvent
     public static void onInteraction(InputEvent.InteractionKeyMappingTriggered event) {
+        if (!JRConfig.roachEnabled()) return;
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null && RoachInput.isAscending(player) && (event.isAttack() || event.isUseItem())) {
             event.setSwingHand(false);

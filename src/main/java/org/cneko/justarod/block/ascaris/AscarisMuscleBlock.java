@@ -14,6 +14,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.body.AscarisBodyInteractions;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 
 /**
  * 蛔虫纵肌束：三轴旋转纵肌纤维，带轻度肌肉缓冲减伤；在体内被破坏时触发吃痛痉挛，咽部持甜食右键可投喂。
@@ -26,7 +27,8 @@ public class AscarisMuscleBlock extends RotatedPillarBlock {
 
     @Override
     public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float fallDistance) {
-        entity.causeFallDamage(fallDistance, 0.5f, level.damageSources().fall());
+        if (JRConfig.ascarisEnabled()) entity.causeFallDamage(fallDistance, 0.5f, level.damageSources().fall());
+        else super.fallOn(level, state, pos, entity, fallDistance);
     }
 
     @Override
@@ -40,6 +42,7 @@ public class AscarisMuscleBlock extends RotatedPillarBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand,
                                  BlockHitResult hit) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
         if (level.dimension().equals(BodyWorld.DIMENSION)) {
             if (AscarisEntity.isDewormer(stack)) {

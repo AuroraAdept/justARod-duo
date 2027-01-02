@@ -30,6 +30,9 @@ public final class BodyRegionData extends SavedData {
     private final Map<UUID, Visit> visitors = new HashMap<>();
     private final Set<Long> initialized = new HashSet<>();
     private final Map<Long, AscarisPhysiologyState> physiologies = new HashMap<>();
+    // A visitor can leave while the external companion is still asleep in an unloaded chunk.
+    record HostStats(int obsession, int hunger) {}
+    private final Map<Long, HostStats> returningStats = new HashMap<>();
 
     public static BodyRegionData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(BodyRegionData::fromTag, BodyRegionData::new, "justarod_body_regions");
@@ -47,6 +50,7 @@ public final class BodyRegionData extends SavedData {
         if (former != null) {
             initialized.remove(former);
             physiologies.remove(former);
+            returningStats.remove(former);
         }
         return fresh;
     }
@@ -93,6 +97,18 @@ public final class BodyRegionData extends SavedData {
 
     public void removeVisit(UUID visitor) {
         if (visitors.remove(visitor) != null) setDirty();
+    }
+
+    void deferHostStats(Visit visit) {
+        if (!visit.isAscaris() || !Long.valueOf(visit.slot()).equals(owners.get(visit.host()))) return;
+        returningStats.put(visit.slot(), new HostStats(visit.hostObsession(), visit.hostHunger()));
+        setDirty();
+    }
+
+    HostStats takeHostStats(UUID owner) {
+        HostStats stats = returningStats.remove(owners.get(owner));
+        if (stats != null) setDirty();
+        return stats;
     }
 
     public boolean isInitialized(long slot) {
@@ -172,6 +188,15 @@ public final class BodyRegionData extends SavedData {
         for (long slot : tag.getLongArray("initialized")) {
             if (slot >= 0 && slot < CAPACITY) data.initialized.add(slot);
         }
+        for (var entry : tag.getList("returning_stats", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            if (!(entry instanceof CompoundTag stats)) continue;
+            long slot = JRNbtBridge.getLongOr(stats, "slot", -1L);
+            int obsession = JRNbtBridge.getIntOr(stats, "obsession", -1);
+            int hunger = JRNbtBridge.getIntOr(stats, "hunger", -1);
+            if (used.contains(slot) && obsession >= 0 && obsession <= 100 && hunger >= 0 && hunger <= 100) {
+                data.returningStats.put(slot, new HostStats(obsession, hunger));
+            }
+        }
         for (var entry : tag.getList("physiologies", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
             if (!(entry instanceof CompoundTag pt)) continue;
             long slot = JRNbtBridge.getLongOr(pt, "slot", -1L);
@@ -216,6 +241,17 @@ public final class BodyRegionData extends SavedData {
         });
         tag.put("visitors", visitorList);
         tag.putLongArray("initialized", initialized.stream().mapToLong(Long::longValue).toArray());
+        if (!returningStats.isEmpty()) {
+            ListTag statsList = new ListTag();
+            returningStats.forEach((slot, stats) -> {
+                CompoundTag entry = new CompoundTag();
+                entry.putLong("slot", slot);
+                entry.putInt("obsession", stats.obsession());
+                entry.putInt("hunger", stats.hunger());
+                statsList.add(entry);
+            });
+            tag.put("returning_stats", statsList);
+        }
         ListTag physList = new ListTag();
         physiologies.forEach((slot, phys) -> {
             CompoundTag entry = new CompoundTag();

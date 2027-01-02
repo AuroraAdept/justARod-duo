@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.HashSet;
 import java.util.List;
@@ -46,7 +47,7 @@ public class InsecticideSprayItem extends Item {
     @Override
     public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
         Player player = context.getPlayer();
-        if (player == null || player.isSpectator()) {
+        if (!JRConfig.roachEnabled() || player == null || player.isSpectator()) {
             return InteractionResult.PASS;
         }
         Level level = context.getLevel();
@@ -60,6 +61,7 @@ public class InsecticideSprayItem extends Item {
 
     private InteractionResult spray(Level level, Player player, InteractionHand hand,
                                      ItemStack stack, List<CockroachEntity> residents) {
+        if (!JRConfig.roachEnabled()) return InteractionResult.PASS;
         // Forge 在普通物品冷却检查前调用 onItemUseFirst，两条入口共用冷却。
         if (player.getCooldowns().isOnCooldown(this)) {
             return InteractionResult.FAIL;

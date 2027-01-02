@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:abdomen_scanner",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:ascaris_enabled"
+    }
+  ]
 }

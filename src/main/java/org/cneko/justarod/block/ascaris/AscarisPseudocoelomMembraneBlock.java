@@ -10,6 +10,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.body.BodyWorld;
+import org.cneko.justarod.config.JRConfig;
 
 /**
  * 假体腔液透膜（内外通用水床缓冲特性）：
@@ -24,12 +25,13 @@ public class AscarisPseudocoelomMembraneBlock extends AscarisMembraneBlock {
 
     @Override
     public void fallOn(Level level, BlockState state, BlockPos pos, Entity entity, float fallDistance) {
-        entity.causeFallDamage(fallDistance, 0.2f, level.damageSources().fall());
+        if (JRConfig.ascarisEnabled()) entity.causeFallDamage(fallDistance, 0.2f, level.damageSources().fall());
+        else super.fallOn(level, state, pos, entity, fallDistance);
     }
 
     @Override
     public void updateEntityAfterFallOn(BlockGetter level, Entity entity) {
-        if (entity.isSuppressingBounce()) {
+        if (!JRConfig.ascarisEnabled() || entity.isSuppressingBounce()) {
             super.updateEntityAfterFallOn(level, entity);
             return;
         }
@@ -44,7 +46,7 @@ public class AscarisPseudocoelomMembraneBlock extends AscarisMembraneBlock {
 
     @Override
     public void stepOn(Level level, BlockPos pos, BlockState state, Entity entity) {
-        if (!level.isClientSide && level.dimension().equals(BodyWorld.DIMENSION)
+        if (JRConfig.ascarisEnabled() && !level.isClientSide && level.dimension().equals(BodyWorld.DIMENSION)
                 && entity instanceof LivingEntity living && living.tickCount % 15 == 0) {
             float pressure = 64.0f;
             if (level instanceof net.minecraft.server.level.ServerLevel sl && living instanceof net.minecraft.server.level.ServerPlayer sp) {

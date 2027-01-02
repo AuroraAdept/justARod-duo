@@ -28,6 +28,7 @@ import net.minecraft.world.level.Level;
 
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.ascaris.AscarisEntity;
+import org.cneko.justarod.config.JRConfig;
 
 import java.util.List;
 
@@ -84,7 +85,7 @@ public class AscarisCoelomocyteEntity extends Entity {
 
     @Override
     public boolean isPickable() {
-        return !this.isRemoved();
+        return JRConfig.ascarisEnabled() && !this.isRemoved();
     }
 
     public boolean isAlert() {
@@ -117,6 +118,7 @@ public class AscarisCoelomocyteEntity extends Entity {
 
     @Override
     public void tick() {
+        if (!JRConfig.ascarisEnabled()) return;
         super.tick();
         if (this.level().isClientSide) {
             tickClientParticles();
@@ -264,6 +266,7 @@ public class AscarisCoelomocyteEntity extends Entity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.PASS;
         if (this.level().isClientSide) {
             return InteractionResult.SUCCESS;
         }
@@ -304,7 +307,7 @@ public class AscarisCoelomocyteEntity extends Entity {
 
     @Override
     public boolean hurt(DamageSource source, float amount) {
-        if (!(level() instanceof ServerLevel level)) return false;
+        if (!JRConfig.ascarisEnabled() || !(level() instanceof ServerLevel level)) return false;
         // 体腔细胞被轻打时不致死，而是软弹退开并进入免疫警戒；病娇模式下攻击它们会令宿主执念飙升！
         setAlertTicks(160);
         level.playSound(null, blockPosition(), SoundEvents.SLIME_SQUISH_SMALL, SoundSource.NEUTRAL, 0.6f, 0.9f);

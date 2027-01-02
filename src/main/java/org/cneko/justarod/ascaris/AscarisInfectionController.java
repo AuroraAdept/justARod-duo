@@ -19,6 +19,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.damage.JRDamageTypes;
 import org.cneko.justarod.effect.JREffects;
 import org.cneko.justarod.entity.JREntities;
@@ -54,6 +55,7 @@ public final class AscarisInfectionController {
     }
 
     public static void handleAction(ServerPlayer player, AscarisActionPayload payload) {
+        if (!JRConfig.ascarisEnabled()) return;
         int action = payload.action();
         if (action >= AscarisActionPayload.ACTION_NEURAL_LOOK
                 && action <= AscarisActionPayload.ACTION_NEURAL_EXIT) {
@@ -102,6 +104,7 @@ public final class AscarisInfectionController {
 
     /** 主动感染入口（若体内已住着已驯服原住民，不静默拒绝，而是触发领地意识把入侵者赶出体外！） */
     public static boolean infectPlayer(ServerPlayer player, int targetStage, String message) {
+        if (!JRConfig.ascarisEnabled()) return false;
         if (player.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)) {
             player.displayClientMessage(Component.translatable("message.justarod.ascaris_protection.blocked"), true);
             return false;
@@ -121,6 +124,7 @@ public final class AscarisInfectionController {
 
     /** 测试指令直接指定阶段，不受服药防护限制。 */
     public static void setStageForCommand(ServerPlayer player, int stage) {
+        if (!JRConfig.ascarisEnabled()) return;
         ((AscarisHost) (Object) player).setAscaris(minTicksForStage(stage));
         notifyInfection(player, stage, "§d[测试] 已设为 " + stageLabel(stage));
     }
@@ -136,7 +140,7 @@ public final class AscarisInfectionController {
 
     /** 进食钩子（由 ItemStackMixin 调用）：处理生食感染 + 成虫期偷吃饥饿值 */
     public static void onFinishConsuming(Player player, ItemStack stack) {
-        if (!(player instanceof ServerPlayer sp)) return;
+        if (!JRConfig.ascarisEnabled() || !(player instanceof ServerPlayer sp)) return;
         AscarisHost p = (AscarisHost) (Object) sp;
         ServerLevel level = (ServerLevel) sp.level();
 
@@ -215,19 +219,26 @@ public final class AscarisInfectionController {
         return 0f;
     }
 
+    /** 蛔虫娘和蛆娘温泉奶冻共享的「暖腹余温」。 */
+    private static void tickWarmBelly(ServerPlayer player) {
+        if (player.tickCount % 160 == 0 && player.hasEffect(JREffects.WARM_BELLY_EFFECT)
+                && player.getFoodData().getFoodLevel() < 18) {
+            player.getFoodData().eat(1, 0.2f);
+        }
+    }
+
     /** 玩家每 Tick 感染推进（在 PlayerMixin#tick 服务端分支中调用） */
     public static void tickPlayer(LivingEntity living) {
         if (!(living instanceof ServerPlayer player)) return;
+        if (!JRConfig.ascarisEnabled()) {
+            if (JRConfig.maggotEnabled()) tickWarmBelly(player);
+            return;
+        }
         if (AscarisHostController.hasHostedAscaris(player)) {
             AscarisHostController.tickHostedPlayer(player);
         }
         AscarisHost p = (AscarisHost) (Object) player;
-        // 「暖腹余温」缓解饥饿
-        if (player.hasEffect(JREffects.WARM_BELLY_EFFECT)) {
-            if (player.tickCount % 160 == 0 && player.getFoodData().getFoodLevel() < 18) {
-                player.getFoodData().eat(1, 0.2f);
-            }
-        }
+        tickWarmBelly(player);
         int ticks = p.getAscaris();
         if (ticks <= 0) {
             if (player.hasEffect(JREffects.ASCARIS_INFECTION_EFFECT)) {
@@ -313,7 +324,7 @@ public final class AscarisInfectionController {
         ServerLevel level = (ServerLevel) player.level();
         switch (stage) {
             case 2 -> {
-                player.sendSystemMessage(Component.literal("§e[蛔虫感染 · Ⅱ期肺部移行] §f你突然剧烈咳嗽起来，胸腹间似乎有细小的生命正在游走……§7（此时服用宝塔糖可排出一只迷你野生蛔虫娘）"));
+                player.sendSystemMessage(Component.literal("§e[蛔虫感染 · Ⅱ期肺部移行] §f你突然剧烈咳嗽起来，胸腹间似乎有细小的生命正在游走……"));
                 level.playSound(null, player.blockPosition(), JRSounds.ASCARIS_RUMBLE, SoundSource.PLAYERS, 0.7f, 1.15f);
             }
             case 3 -> {
@@ -367,7 +378,7 @@ public final class AscarisInfectionController {
     }
 
     public static boolean administerDewormer(LivingEntity target, int drugType, @Nullable Player giver) {
-        if (!(target instanceof ServerPlayer host)) return false;
+        if (!JRConfig.ascarisEnabled() || !(target instanceof ServerPlayer host)) return false;
         if (isExpelling(host)) {
             if (giver != null) {
                 giver.sendSystemMessage(Component.literal("§e药效正在剧烈发作中，请稍候片刻！"));
@@ -402,14 +413,9 @@ public final class AscarisInfectionController {
             return true;
         }
 
-        // 早期立即清除感染，只有Ⅱ期宝塔糖会排出可驯服的迷你野生蛔虫娘。
+        // Ⅰ、Ⅱ期直接清除感染，两种驱虫药都不会生成实体。
         if (stage < 3) {
             cureCleanly(host);
-            if (stage == 2 && drugType == DRUG_PAGODA) {
-                AscarisHostController.expelWildIntruder(host, true);
-                host.sendSystemMessage(Component.translatable("message.justarod.pagoda_candy.expel_mini"));
-                return true;
-            }
             level.playSound(null, host.blockPosition(), SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7f, 1.3f);
             level.sendParticles(ParticleTypes.HAPPY_VILLAGER, host.getX(), host.getY() + 1.0, host.getZ(), 10, 0.4, 0.5, 0.4, 0.04);
             host.sendSystemMessage(Component.literal(drugType == DRUG_PAGODA
@@ -431,6 +437,7 @@ public final class AscarisInfectionController {
     }
 
     public static void tickExpulsions(MinecraftServer server) {
+        if (!JRConfig.ascarisEnabled()) return;
         for (ServerPlayer host : server.getPlayerList().getPlayers()) {
             AscarisHost p = (AscarisHost) host;
             ExpulsionTask task = p.getAscarisExpulsion();
@@ -513,14 +520,16 @@ public final class AscarisInfectionController {
     }
 
     public static boolean isExpelling(LivingEntity entity) {
-        return entity instanceof AscarisHost host && host.getAscarisExpulsion() != null;
+        return JRConfig.ascarisEnabled() && entity instanceof AscarisHost host && host.getAscarisExpulsion() != null;
     }
 
     public static void cancelExpulsion(ServerPlayer player) {
+        if (!JRConfig.ascarisEnabled()) return;
         ((AscarisHost) player).setAscarisExpulsion(null);
     }
 
     public static void cureCleanly(ServerPlayer player) {
+        if (!JRConfig.ascarisEnabled()) return;
         cancelExpulsion(player);
         ((AscarisHost) (Object) player).setAscaris(0);
         player.removeEffect(JREffects.ASCARIS_INFECTION_EFFECT);

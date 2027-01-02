@@ -1,7 +1,5 @@
 package org.cneko.justarod.packet;
 
-import java.util.function.BiConsumer;
-import java.util.function.Function;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,10 +13,15 @@ import org.cneko.justarod.Justarod;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
 import org.cneko.justarod.body.BodyWorld;
 import org.cneko.justarod.client.JustarodClient;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.maggot.MaggotClingController;
 
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+
 public final class JRPackets {
-    private static final String PROTOCOL = "2";
+    private static final String PROTOCOL = "3";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "play"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -29,19 +32,21 @@ public final class JRPackets {
         clientbound(0, XRayScanScreenPayload.class, XRayScanScreenPayload::write, XRayScanScreenPayload::read);
         clientbound(1, AscarisVisualEventPayload.class, AscarisVisualEventPayload::write, AscarisVisualEventPayload::read);
         clientbound(2, MaggotVisualEventPayload.class, MaggotVisualEventPayload::write, MaggotVisualEventPayload::read);
-        serverbound(3, BodyTravelPayload.class, BodyTravelPayload::write, BodyTravelPayload::read, BodyWorld::handleTravel);
-        serverbound(4, AscarisActionPayload.class, AscarisActionPayload::write, AscarisActionPayload::read, AscarisInfectionController::handleAction);
-        serverbound(5, MaggotActionPayload.class, MaggotActionPayload::write, MaggotActionPayload::read, MaggotClingController::handle);
+        serverbound(JRConfig::ascarisEnabled, 3, BodyTravelPayload.class, BodyTravelPayload::write, BodyTravelPayload::read, BodyWorld::handleTravel);
+        serverbound(JRConfig::ascarisEnabled, 4, AscarisActionPayload.class, AscarisActionPayload::write, AscarisActionPayload::read, AscarisInfectionController::handleAction);
+        serverbound(JRConfig::maggotEnabled, 5, MaggotActionPayload.class, MaggotActionPayload::write, MaggotActionPayload::read, MaggotClingController::handle);
         clientbound(6, CockroachVisualEventPayload.class, CockroachVisualEventPayload::write, CockroachVisualEventPayload::read);
-        serverbound(7, RoachInputPayload.class, RoachInputPayload::write, RoachInputPayload::read, RoachInputPayload::handle);
+        serverbound(JRConfig::roachEnabled, 7, RoachInputPayload.class, RoachInputPayload::write, RoachInputPayload::read, RoachInputPayload::handle);
+        clientbound(8, ModuleSettingsPayload.class, ModuleSettingsPayload::write, ModuleSettingsPayload::read);
     }
 
-    private static <T> void serverbound(int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write,
-                                        Function<FriendlyByteBuf, T> read, BiConsumer<ServerPlayer, T> receiver) {
+    private static <T> void serverbound(BooleanSupplier active, int id, Class<T> type,
+                                        BiConsumer<T, FriendlyByteBuf> write, Function<FriendlyByteBuf, T> read,
+                                        BiConsumer<ServerPlayer, T> receiver) {
         CHANNEL.messageBuilder(type, id, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(write).decoder(read).consumerMainThread((payload, context) -> {
                     ServerPlayer sender = context.get().getSender();
-                    if (sender != null && sender.isAlive()) receiver.accept(sender, payload);
+                    if (active.getAsBoolean() && sender != null && sender.isAlive()) receiver.accept(sender, payload);
                 }).add();
     }
 

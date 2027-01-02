@@ -13,8 +13,7 @@ import net.minecraft.world.item.TooltipFlag;
 
 import net.minecraft.world.level.Level;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
-
-import java.util.function.Consumer;
+import org.cneko.justarod.config.JRConfig;
 
 public final class DewormerItem extends Item {
     private final int drug;
@@ -27,6 +26,7 @@ public final class DewormerItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, net.minecraft.world.level.Level level, java.util.List<Component> tooltip, TooltipFlag flag) {
         super.appendHoverText(stack, level, tooltip, flag);
+        if (!JRConfig.ascarisEnabled()) return;
         tooltip.add(Component.translatable(drug == AscarisInfectionController.DRUG_PAGODA
                 ? "item.justarod.pagoda_candy.stage_two" : "item.justarod.albendazole.stage_two")
                 .withStyle(ChatFormatting.GRAY));
@@ -46,6 +46,7 @@ public final class DewormerItem extends Item {
     }
 
     private InteractionResult administer(ItemStack stack, Player user, Player target) {
+        if (!JRConfig.ascarisEnabled()) return InteractionResult.FAIL;
         if (user.level().isClientSide) return InteractionResult.SUCCESS;
         if (!AscarisInfectionController.administerDewormer(target, drug, user)) return InteractionResult.FAIL;
         if (!user.isCreative()) stack.shrink(1);

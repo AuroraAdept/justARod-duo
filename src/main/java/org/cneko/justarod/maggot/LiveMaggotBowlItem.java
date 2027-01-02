@@ -51,6 +51,8 @@ public class LiveMaggotBowlItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext ctx) {
+        // Disabling new captures alone must still allow pets in old bowls to return.
+        if (!JRConfig.maggotEnabled()) return InteractionResult.FAIL;
         Level level = ctx.getLevel();
         BlockPos clicked = ctx.getClickedPos();
         Player player = ctx.getPlayer();

@@ -15,11 +15,16 @@ import org.cneko.justarod.item.medical.AbdomenScannerItem;
 import org.cneko.justarod.item.medical.AscarisBellItem;
 import org.cneko.justarod.item.medical.AscarisMoltItem;
 import org.cneko.justarod.item.medical.DewormerItem;
+import org.cneko.justarod.item.medical.SizeLockCandyItem;
 import org.cneko.justarod.maggot.*;
 import org.cneko.justarod.roach.BlueWhiteSlipperItem;
 import org.cneko.justarod.roach.InsecticideSprayItem;
 
 public final class JRItems {
+    public static final SizeLockCandyItem SIZE_LOCK_CANDY = new SizeLockCandyItem(JRIds.itemProps("size_lock_candy").stacksTo(16));
+    public static final ScaleCandyItem SHRINK_CANDY = new ScaleCandyItem(JRIds.itemProps("shrink_candy").stacksTo(16), -1);
+    public static final ScaleCandyItem GROW_CANDY = new ScaleCandyItem(JRIds.itemProps("grow_candy").stacksTo(16), 1);
+    public static final ScaleCandyItem RESET_CANDY = new ScaleCandyItem(JRIds.itemProps("reset_candy").stacksTo(16), 0);
     public static final Item ABDOMEN_SCANNER = new AbdomenScannerItem(JRIds.itemProps("abdomen_scanner").stacksTo(1));
     public static final Item BODY_INFILTRATOR = new Item(JRIds.itemProps("body_infiltrator").stacksTo(1)) {
         @Override
@@ -95,54 +100,67 @@ public final class JRItems {
         helper.register("blue_white_slipper", BLUE_WHITE_SLIPPER);
         helper.register("insecticide_spray", INSECTICIDE_SPRAY);
         helper.register("amber_chitin_plate", AMBER_CHITIN_PLATE);
-
+        helper.register("size_lock_candy", SIZE_LOCK_CANDY);
+        helper.register("shrink_candy", SHRINK_CANDY);
+        helper.register("grow_candy", GROW_CANDY);
+        helper.register("reset_candy", RESET_CANDY);
     }
 
     public static void registerTab(RegisterEvent.RegisterHelper<CreativeModeTab> helper) {
         helper.register("item_group", CreativeModeTab.builder()
-                .icon(() -> new ItemStack(ASCARIS_BELL))
+                .icon(() -> new ItemStack(RESET_CANDY))
                 .title(Component.translatable("itemGroup.justarod"))
                 .displayItems((parameters, entries) -> {
-            entries.accept(PAGODA_CANDY);
-            entries.accept(ALBENDAZOLE);
-            entries.accept(ASCARIS_EGG_CAPSULE);
-            entries.accept(ASCARIS_MOLT);
-            entries.accept(ASCARIS_BELL);
-            entries.accept(MAGGOT_EGG);
-            entries.accept(MAGGOT_NUTRIENT_GEL);
-            entries.accept(MAGGOT_SILK);
-            entries.accept(MAGGOT_BEAUTY_BOW);
-            entries.accept(MAGGOT_SWARM_JAR);
-            if (JRConfig.allowLiveBowl()) entries.accept(LIVE_MAGGOT_BOWL);
-            if (JRConfig.isMaggotCookingEnabled()) {
-                entries.accept(MAGGOT_SIMMER_SOUP);
-                entries.accept(MAGGOT_SKILLET_ROAST);
-                entries.accept(MAGGOT_LIVE_SASHIMI);
-                entries.accept(JRBlocks.MAGGOT_FEAST_PLATTER);
+            entries.accept(SHRINK_CANDY);
+            entries.accept(GROW_CANDY);
+            entries.accept(RESET_CANDY);
+            if (JRConfig.ascarisEnabled()) {
+                entries.accept(SIZE_LOCK_CANDY);
+                entries.accept(PAGODA_CANDY);
+                entries.accept(ALBENDAZOLE);
+                entries.accept(ASCARIS_EGG_CAPSULE);
+                entries.accept(ASCARIS_MOLT);
+                entries.accept(ASCARIS_BELL);
+                entries.accept(ABDOMEN_SCANNER);
+                entries.accept(BODY_INFILTRATOR);
+                entries.accept(JRBlocks.ASCARIS_CUTICLE);
+                entries.accept(JRBlocks.ASCARIS_MUSCLE);
+                entries.accept(JRBlocks.ASCARIS_MUCOSA);
+                entries.accept(JRBlocks.ASCARIS_MUCOSA_STAIRS);
+                entries.accept(JRBlocks.ASCARIS_NERVE_CORD);
+                entries.accept(JRBlocks.ASCARIS_EXCRETORY_MEMBRANE);
+                entries.accept(JRBlocks.ASCARIS_INTESTINAL_MEMBRANE);
+                entries.accept(JRBlocks.ASCARIS_PSEUDOCOELOM_MEMBRANE);
+                entries.accept(JRBlocks.ASCARIS_UTERINE_WALL);
+                entries.accept(JRBlocks.ASCARIS_EGG_SAC);
+                entries.accept(JRBlocks.ASCARIS_OVARY_TISSUE);
+                entries.accept(JRBlocks.ASCARIS_CHYME_BLOCK);
+                entries.accept(JRBlocks.ASCARIS_MICROVILLI);
+                entries.accept(JRBlocks.ASCARIS_WARM_CUSHION);
             }
-            entries.accept(MAGGOT_ONSEN_PUDDING);
-            entries.accept(BLUE_WHITE_SLIPPER);
-            entries.accept(INSECTICIDE_SPRAY);
-            entries.accept(JRBlocks.ROACH_GLUE_TRAP);
-            entries.accept(AMBER_CHITIN_PLATE);
-            entries.accept(ABDOMEN_SCANNER);
-            entries.accept(BODY_INFILTRATOR);
-            entries.accept(JRBlocks.ASCARIS_CUTICLE);
-            entries.accept(JRBlocks.ASCARIS_MUSCLE);
-            entries.accept(JRBlocks.ASCARIS_MUCOSA);
-            entries.accept(JRBlocks.ASCARIS_MUCOSA_STAIRS);
-            entries.accept(JRBlocks.ASCARIS_NERVE_CORD);
-            entries.accept(JRBlocks.ASCARIS_EXCRETORY_MEMBRANE);
-            entries.accept(JRBlocks.ASCARIS_INTESTINAL_MEMBRANE);
-            entries.accept(JRBlocks.ASCARIS_PSEUDOCOELOM_MEMBRANE);
-            entries.accept(JRBlocks.ASCARIS_UTERINE_WALL);
-            entries.accept(JRBlocks.ASCARIS_EGG_SAC);
-            entries.accept(JRBlocks.ASCARIS_OVARY_TISSUE);
-            entries.accept(JRBlocks.ASCARIS_CHYME_BLOCK);
-            entries.accept(JRBlocks.ASCARIS_MICROVILLI);
-            entries.accept(JRBlocks.ASCARIS_WARM_CUSHION);
-            entries.accept(JRBlocks.MAGGOT_INCUBATOR);
-            entries.accept(JRBlocks.MAGGOT_COOKING_POT);
+            if (JRConfig.maggotEnabled()) {
+                entries.accept(MAGGOT_EGG);
+                entries.accept(MAGGOT_NUTRIENT_GEL);
+                entries.accept(MAGGOT_SILK);
+                entries.accept(MAGGOT_BEAUTY_BOW);
+                entries.accept(MAGGOT_SWARM_JAR);
+                if (JRConfig.allowLiveBowl()) entries.accept(LIVE_MAGGOT_BOWL);
+                if (JRConfig.isMaggotCookingEnabled()) {
+                    entries.accept(MAGGOT_SIMMER_SOUP);
+                    entries.accept(MAGGOT_SKILLET_ROAST);
+                    entries.accept(MAGGOT_LIVE_SASHIMI);
+                    entries.accept(JRBlocks.MAGGOT_FEAST_PLATTER);
+                }
+                entries.accept(MAGGOT_ONSEN_PUDDING);
+                entries.accept(JRBlocks.MAGGOT_INCUBATOR);
+                entries.accept(JRBlocks.MAGGOT_COOKING_POT);
+            }
+            if (JRConfig.roachEnabled()) {
+                entries.accept(BLUE_WHITE_SLIPPER);
+                entries.accept(INSECTICIDE_SPRAY);
+                entries.accept(JRBlocks.ROACH_GLUE_TRAP);
+                entries.accept(AMBER_CHITIN_PLATE);
+            }
         }).build());
     }
 }

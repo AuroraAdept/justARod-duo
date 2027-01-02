@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:maggot_beauty_bow",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:maggot_enabled"
+    }
+  ]
 }

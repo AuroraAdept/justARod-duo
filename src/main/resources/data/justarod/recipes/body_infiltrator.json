@@ -22,5 +22,10 @@
   "result": {
     "item": "justarod:body_infiltrator",
     "count": 1
-  }
+  },
+  "conditions": [
+    {
+      "type": "justarod:ascaris_enabled"
+    }
+  ]
 }

@@ -1,18 +1,51 @@
 # JustARod · 蛔虫娘、蛆娘与蟑螂娘姐妹 · Forge 1.20.1
 
-**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作双角色精简版并移植到 Minecraft 1.20.1 Forge。1 月 2 日在这个分支从作者 [V1.6.0](https://github.com/csneko/justARod/tree/V1.6.0) 及后续 [Java 迁移提交](https://github.com/csneko/justARod/tree/9f882ec4227e18e64453aff3ddae7d8e5e4419b6) 移植曲奇与绯缎，发布版本号为 `1.6.0-trio`。项目按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。
+**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作双角色精简版并移植到 Minecraft 1.20.1 Forge。1 月 2 日在这个分支从作者 [V1.6.0](https://github.com/csneko/justARod/tree/V1.6.0) 及后续 [Java 迁移提交](https://github.com/csneko/justARod/tree/9f882ec4227e18e64453aff3ddae7d8e5e4419b6) 移植曲奇与绯缎，同日加入三个独立的角色开关、体型糖果与存档恢复逻辑，版本号为 `1.6.1-trio`。项目按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。
 
 本分支为 `1.20.1-forge`。使用 Minecraft 26.1.2 的玩家请前往 [master 分支](https://github.com/AuroraAdept/justARod-duo/tree/master)。
 
 ## 安装
 
 1. 使用 Java 17 新建 Minecraft **1.20.1** 实例，安装 [Forge 47.4.6](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html)。
-2. 将 `JustARod-forge-1.20.1-1.6.0-trio.jar` 和 [GeckoLib 4.8.3 的 Forge 1.20.1 版](https://modrinth.com/mod/geckolib/version/HVdLnQMI) 一起放到实例的 `mods` 目录。联机时客户端和服务端都要安装相同版本。构建方法见文末。
+2. 将 `JustARod-forge-1.20.1-1.6.1-trio.jar` 和 [GeckoLib 4.8.3 的 Forge 1.20.1 版](https://modrinth.com/mod/geckolib/version/HVdLnQMI) 一起放到实例的 `mods` 目录。联机时客户端和服务端都要安装相同版本。构建方法见文末。
 3. 启动游戏，从「模组」进入「JustARod Trio」的配置界面，或在关闭游戏后编辑 `config/justarod.json`。建议先在新世界试用。
 
 测试使用上面列出的版本。模组允许 Forge 47.4.6 及以上的 47.x 和 GeckoLib 4.8.3 及以上的 4.x。无需安装 Fabric API、toNeko、Kotlin 运行库或能源 API。
 
-**请勿用 1.20.1 打开 26.1.2 的存档。** 精简版沿用原版的模组 ID `justarod`，同一个实例中只放一个版本。更换模组前请备份存档。从 Forge 双角色版升级时，移出旧 Duo JAR 并换上 Trio。配置会补齐缺少的键。此次新增网络消息，联机双方都要升级。
+**请勿用 1.20.1 打开 26.1.2 的存档。** 精简版沿用原版的模组 ID `justarod`，同一个实例中只放一个版本。更换模组前请备份存档。升级时请移出旧版 Duo 或 Trio JAR，再放入新包。配置会补齐缺少的键。此次新增网络消息，联机双方都要升级。
+
+## 选择角色模块
+
+从「模组 → JustARod Trio → 配置」进入，最上面的「角色模块」有三个独立开关。点「保存」，然后**重启游戏或服务器**。联机以服务器设置为准，连接其他服务器不会覆盖本地选择。也可以在关服时编辑 `config/justarod.json` 中的同名键。旧配置自动补齐这三项，默认全部开启。
+
+| 配置项 | 默认值 | 关闭时暂停的内容 |
+| --- | --- | --- |
+| `modules.ascaris` | `true` | 蛔虫娘、感染、驱虫、寄宿、体内探访、定型糖果 |
+| `modules.maggot` | `true` | 蛆娘、孵化、贴贴、碗罐、泡澡和烹饪 |
+| `modules.roach` | `true` | 曲奇与绯缎、暗箱入住、照顾、抱飞、吃醋和配套道具 |
+
+例如，想回到只有蛔虫娘和蛆娘的玩法，把 `modules.roach` 设为 `false` 即可。蛔虫娘与姐妹的争宠和对话需要两个模块都开启。只想减少新面孔、保留身边的伙伴时，请用 `maggot.natural_spawn` 或 `roach.natural_spawn`。
+
+- 关闭期间，对应伙伴不在世界中活动，相关指令和交互停用，创造栏、搜索和合成配方隐藏。**已有物品仍在背包或箱子里**，已放置的方块留在原位。暂时无法使用其中的道具，也不能拆掉暂停的培养箱和炖锅。
+- 玩家感染、寄宿、未完成的驱虫、剩余防护时间、培养进度、已解锁配方、伙伴的主人和随身物品都会保留。重新开启并重启后，加载原来的存档即可恢复。关闭总开关不改写各分项的设置。
+- 在体内存档后关闭蛔虫娘，下一次登录会将访客安全送出，保留原有的体内区域。骑乘中的伙伴会随玩家存档保留。重新开启时若无法安全续骑，伙伴会在附近落地，周围没有空间时会等待重试。
+
+## 体型糖果
+
+在背包的 2×2 合成栏里放 **2 个糖、1 张纸和下表的一种材料**。糖分开放在两个格子里，材料顺序不限，每次合成 2 颗。
+
+| 糖果 | 第四格材料 | 用法和效果 |
+| --- | --- | --- |
+| 逆生长糖果 | 羽毛 | 每颗减少正常体型的 10%，例如 1 → 0.9 → 0.8 倍 |
+| 生长糖果 | 红色蘑菇 | 每颗增加正常体型的 10%，例如 0.8 → 0.9 → 1 倍 |
+| 复原糖果 | 奶桶 | 一次恢复到 1 倍，合成返还空桶 |
+| 定型糖果 | 紫水晶碎片 | 主人拿着右键自家蛔虫娘锁定体型，潜行右键解除 |
+
+前三种可以自己吃，也可以右键喂给自己驯服的蛔虫娘。**玩家为 0.25～4 倍，蛔虫娘的外观倍率为 0.3～2.5 倍**。达到上下限后再往同方向调整不扣糖。玩家满饥饿时也能吃，重进世界或重生后保留选择。长大需要足够的站立空间，玩家在骑乘中或体内区域时不能吃糖。若大型伙伴在狭窄处无法召回，她会继续寄宿。
+
+想让玩家缩小到能被蛔虫娘捧起，从正常大小连续吃 4 颗逆生长糖果就能到 0.6 倍。吃 5 颗则为半高，可以穿过一格高的通道。离开通道后再吃复原糖果。
+
+定型糖果仅在开启蛔虫娘时提供。成功锁定或解除各用 1 颗，重复相同操作不扣糖。**定型只阻止蜕皮改变大小**，蜕皮进度、生命成长、虫蜕掉落仍然正常。锁定时仍能喂前三种糖调整大小，复原糖果也不会解锁。寄宿、召回和存档重载都会保留体型与锁定状态。旧存档的蛔虫娘默认未锁定。
 
 ## 保留的玩法
 
@@ -37,7 +70,7 @@
 
 ## 驱虫与预防
 
-在蛔虫感染Ⅱ期服用宝塔糖，会立即清除感染并排出一只体型为 55% 的迷你野生蛔虫娘。给她喂一次甜食就能驯服。Ⅱ期服用阿苯达唑片则只清除感染。Ⅰ期两种药都直接清除感染，Ⅲ期和Ⅳ期仍会排出成体。服药后中途退出游戏，重登时会按服药时的阶段和剩余进度继续。
+在Ⅰ期和Ⅱ期服用宝塔糖或阿苯达唑片，都会立即清除感染，不会排出蛔虫娘。Ⅲ期和Ⅳ期仍按原机制排出成体。已有的迷你蛔虫娘与领地排斥产生的迷你个体不受影响。服药后中途退出游戏，重登时会按服药时的阶段和剩余进度继续。
 
 宝塔糖提供 **1 小时**蛔虫感染防护，阿苯达唑片提供 **2 小时**。健康时也能提前服用。再次服药时，取当前剩余时间和新药防护时长中较长的一个，时长不累加。
 
@@ -121,7 +154,7 @@
 .\gradlew.bat clean build
 ```
 
-安装包位于 `build/libs/JustARod-forge-1.20.1-1.6.0-trio.jar`。该文件经过 Forge 重映射，不含 GeckoLib、测试类或测试结构。Linux 和 macOS 可将 `.\gradlew.bat` 换成 `./gradlew`。
+安装包位于 `build/libs/JustARod-forge-1.20.1-1.6.1-trio.jar`。该文件经过 Forge 重映射，不含 GeckoLib、测试类或测试结构。Linux 和 macOS 可将 `.\gradlew.bat` 换成 `./gradlew`。
 
 以下验证命令可按需逐条执行。两套服务端测试分别使用 `run/gameTestServer` 和 `run/fullCookingGameTestServer`，每次均创建独立的测试世界，避免沿用之前的家庭名额和箱子记录。测试不会修改玩家实例的配置。
 
@@ -132,5 +165,18 @@
 ```
 
 客户端测试需要支持 OpenGL 的桌面环境。它会在 `run/clientGameTest` 新建临时平坦世界，检查体内探访、实体和物品渲染、复眼视角、配置界面、缩放及存档重载。也会操作双箱喂食、两种膝枕、滑翔、锁怀和高空抛接，确认重进世界后家庭名额和乘坐状态正确。截图位于该目录的 `screenshots` 子目录。
+
+模块开关测试另有独立目录。服务端使用 `run/moduleTests`，数字按蛔虫娘 1、蛆娘 2、蟑螂娘 4 相加，0 代表全关，7 代表全开。下列客户端测试会在 `run/clientModuleTest` 建立专用世界，连续启动六次，验证关闭、单独重开、恢复全部以及停用体内区域时的安全返回。运行时会覆盖这两个专用测试目录中的配置，请勿放入个人存档或日常配置。
+
+```powershell
+0..7 | ForEach-Object {
+    .\gradlew.bat runGameTestServer -PmoduleTest "-PmoduleMask=$_"
+    if ($LASTEXITCODE) { throw "Module test failed $_" }
+}
+foreach ($stage in 'seed','off','maggot','restore','exit','verify') {
+    .\gradlew.bat runClient "-PmoduleCycle=$stage"
+    if ($LASTEXITCODE) { throw "Module cycle failed $stage" }
+}
+```
 
 原作者为 CrystalNeko，许可证见 [LICENSE.txt](LICENSE.txt)。

@@ -397,7 +397,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     @Override
     public boolean checkSpawnRules(LevelAccessor level, MobSpawnType reason) {
         // 异步地形生成阶段无法查询附近实体，只允许区块加载后在服务端实际刷新。
-        if (reason == MobSpawnType.CHUNK_GENERATION) return false;
+        if (!JRConfig.maggotEnabled() || reason == MobSpawnType.CHUNK_GENERATION) return false;
         if (reason == MobSpawnType.NATURAL && (!(level instanceof ServerLevel server)
                 || !MaggotEcologyController.canSpawnWild(server, position()))) return false;
         return super.checkSpawnRules(level, reason);
@@ -1691,7 +1691,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
             }
 
             // 7. 联动粉白蛔虫娘：双虫修罗场吃醋彩蛋！
-            if (jealousyTriggerCooldown <= 0 && tickCount % 20 == 0) {
+            if (jealousyTriggerCooldown <= 0 && tickCount % 20 == 0 && JRConfig.ascarisEnabled()) {
                 checkAscarisJealousy(level, player);
             }
         } else if (host instanceof Zombie zombie) {
@@ -2385,6 +2385,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (!JRConfig.maggotEnabled()) return InteractionResult.PASS;
         ItemStack stack = player.getItemInHand(hand);
 
         // 0. 正在锅里/煎锅/案板上活体烹煮时：空手可捞出营救、撒调味料、或砧板一刀活造刺身
@@ -2753,7 +2754,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     }
 
     public boolean attachToHost(LivingEntity host, int slot) {
-        if (host == null || !host.isAlive() || slot == CLING_NONE) return false;
+        if (!JRConfig.maggotEnabled() || host == null || !host.isAlive() || slot == CLING_NONE) return false;
         if (host instanceof Player player && level() instanceof ServerLevel serverLevel
                 && !canClingToPlayer(serverLevel, player)) return false;
         boolean climbedOntoHead = host instanceof Player && slot == CLING_HEAD
@@ -3110,8 +3111,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
     }
 
     public static boolean isDewormer(ItemStack stack) {
-        return stack.is(JRItems.ALBENDAZOLE)
-                || stack.is(JRItems.PAGODA_CANDY);
+        return JRConfig.ascarisEnabled() && (stack.is(JRItems.ALBENDAZOLE) || stack.is(JRItems.PAGODA_CANDY));
     }
 
     public static boolean isBackpackOpenItem(ItemStack stack) {
@@ -3178,7 +3178,7 @@ public class MaggotEntity extends TamableAnimal implements GeoEntity, VisualSize
 
     /** 主人打开蛆娘的随身小背包界面。 */
     public boolean openBackpack(Player player) {
-        if (!isTame() || !isOwnedBy(player)) {
+        if (!JRConfig.maggotEnabled() || !isTame() || !isOwnedBy(player)) {
             return false;
         }
         if (!level().isClientSide) {

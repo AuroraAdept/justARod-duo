@@ -1,12 +1,5 @@
 package org.cneko.justarod.client.maggot;
 
-import org.cneko.justarod.packet.JRPackets;
-import org.cneko.justarod.config.JRConfig;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.world.item.CreativeModeTabs;
-import org.cneko.justarod.Justarod;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.world.entity.MobType;
@@ -18,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.client.JRKeyBindings;
 import org.cneko.justarod.maggot.MaggotEntity;
+import org.cneko.justarod.packet.JRPackets;
 import org.cneko.justarod.packet.MaggotActionPayload;
 import org.cneko.justarod.packet.MaggotVisualEventPayload;
 
@@ -64,23 +58,8 @@ public final class MaggotClientState {
     private MaggotClientState() {
     }
 
-
-    private static void syncCookingVisibility(int settings) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.hasSingleplayerServer()) return;
-        JRConfig.setServerCookwareOverride(settings);
-        var connection = mc.getConnection();
-        var tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "item_group"));
-        if (connection == null || tab == null || tab.getDisplayItems().isEmpty()) return;
-        var parameters = new CreativeModeTab.ItemDisplayParameters(connection.enabledFeatures(),
-                mc.player != null && mc.player.canUseGameMasterBlocks(), connection.registryAccess());
-        tab.buildContents(parameters);
-        CreativeModeTabs.searchTab().buildContents(parameters);
-    }
-
     public static void accept(MaggotVisualEventPayload p) {
         switch (p.eventType()) {
-            case MaggotVisualEventPayload.EVENT_COOKING_SETTING -> syncCookingVisibility(p.param());
             case MaggotVisualEventPayload.EVENT_WOUND_DEBRIDE_PULSE -> {
                 int dur = Math.max(24, p.param());
                 woundMaxTicks = Math.max(woundMaxTicks, dur);
@@ -139,12 +118,9 @@ public final class MaggotClientState {
             return;
         }
         // X 键：当身上贴着蛆娘（且未被蛔虫娘的按键操作占用）时，一键温柔放下所有蛆娘
-        if (mc.screen == null && countLocalClinging(mc.player) > 0) {
-            while (JRKeyBindings.CANCEL_KEY.consumeClick()) {
-                if (net.minecraft.client.Minecraft.getInstance().getConnection() != null) {
-                    JRPackets.sendToServer(new MaggotActionPayload(MaggotActionPayload.ACTION_DETACH_ALL, -1, 0));
-                }
-            }
+        if (mc.screen == null && JRKeyBindings.CANCEL_KEY.consumeClick()
+                && mc.getConnection() != null && countLocalClinging(mc.player) > 0) {
+            JRPackets.sendToServer(new MaggotActionPayload(MaggotActionPayload.ACTION_DETACH_ALL, -1, 0));
         }
         if (woundTicks > 0) {
             woundTicks--;
@@ -221,12 +197,15 @@ public final class MaggotClientState {
 
     public static void resetAll() {
         woundTicks = 0;
+        woundMaxTicks = 90;
         woundBiteTicks = 0;
+        woundWild = woundNonSterile = false;
         woundWeight = 0f;
         manualEyeMode = EYE_MODE_OFF;
         eyeWeight = 0f;
         odorTicker = 0;
         regurgitateTicks = 0;
+        regurgitateWild = false;
         tasteBiteTicks = 0;
         clingCount = 0;
         clingWildCount = 0;

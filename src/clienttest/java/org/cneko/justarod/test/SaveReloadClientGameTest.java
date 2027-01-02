@@ -5,6 +5,8 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
@@ -21,7 +23,7 @@ import java.util.UUID;
 
 /** Disk round trip covering both companion entities, their inventories, region IDs and player effects. */
 final class SaveReloadClientGameTest {
-    private record Snapshot(UUID host, long region, UUID pet, int protection) {}
+    private record Snapshot(UUID host, float hostScale, long region, UUID pet, int protection, Vec3 feet, float health) {}
 
     private static void check(boolean result, String message) {
         if (!result) throw new AssertionError(message);
@@ -48,11 +50,14 @@ final class SaveReloadClientGameTest {
             bowlPet.setSoot(MaggotAccidents.CHARCOAL);
             player.setItemInHand(InteractionHand.MAIN_HAND, LiveMaggotBowlItem.captureFrom(bowlPet));
             bowlPet.discard();
-            CuteScaleController.setCuteScaleImmediate(player, 0.5);
+            // Leave the last survival candy in effect and verify its real player save, without a command.
+            ModuleClientGameTests.checkSize(player, 0.5f);
             AscarisInfectionController.administerDewormer(player, AscarisInfectionController.DRUG_ALBENDAZOLE, player);
             int ticks = Objects.requireNonNull(player.getEffect(JREffects.ASCARIS_PROTECTION_EFFECT)).getDuration();
             check(ticks == 144000, "Expected two hours of protection before shutdown");
-            return new Snapshot(host.getUUID(), region, pet.getUUID(), ticks);
+            check(level.getBlockState(player.blockPosition().above()).is(Blocks.STONE), "Missing ceiling before save");
+            return new Snapshot(host.getUUID(), host.getVisualScale(), region, pet.getUUID(), ticks,
+                    player.position(), player.getHealth());
         });
         first.waitTicks(10);
         var next = first.reopen(name);
@@ -60,7 +65,13 @@ final class SaveReloadClientGameTest {
         next.runOnServer(server -> {
             var player = server.getPlayerList().getPlayers().get(0);
             var level = server.overworld();
+            ModuleClientGameTests.checkSize(player, 0.5f);
+            check(player.position().distanceToSqr(saved.feet) < 0.01 && player.getHealth() >= saved.health
+                    && !player.isInWall(), "Small player was hurt or displaced during login: " + saved.feet + " -> " + player.position()
+                    + ", health " + saved.health + " -> " + player.getHealth() + ", in wall " + player.isInWall());
             var host = (AscarisEntity) Objects.requireNonNull(level.getEntity(saved.host));
+            check(host.isSizeLocked() && Math.abs(host.getVisualScale() - saved.hostScale) < 0.001f,
+                    "Companion size or growth lock did not survive on disk");
             var data = BodyRegionData.get(server);
             check(host.isOwnedBy(player) && Long.valueOf(saved.region).equals(data.currentRegion(host.getBodyRegionOwnerUuid()))
                     && data.isInitialized(saved.region), "Host owner or body region changed after world reload");
@@ -80,6 +91,20 @@ final class SaveReloadClientGameTest {
         });
         next.waitFor(mc -> mc.player != null && mc.player.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)
                 && Math.abs(CuteScaleController.physicalScale(mc.player) - 0.5f) < 0.01f);
+        next.runOnClient(mc -> {
+            ModuleClientGameTests.checkSize(mc.player, 0.5f);
+            check(!mc.level.getEntitiesOfClass(AscarisEntity.class, mc.player.getBoundingBox().inflate(16),
+                    pet -> pet.getUUID().equals(saved.host) && pet.isSizeLocked()
+                            && Math.abs(pet.getVisualScale() - saved.hostScale) < 0.001f).isEmpty(),
+                    "Companion size or growth lock was not synchronized after reload");
+            check(mc.player.position().distanceToSqr(saved.feet) < 0.01 && mc.player.getHealth() >= saved.health
+                    && !mc.player.isInWall() && mc.level.getBlockState(mc.player.blockPosition().above()).is(Blocks.STONE),
+                    "Client moved or injured the reloaded player under a one-block ceiling");
+        });
+        next.runOnServer(server -> {
+            var player = server.getPlayerList().getPlayers().get(0);
+            server.overworld().removeBlock(player.blockPosition().above(), false);
+        });
         return pendingExpulsion(next, name, saved.host);
     }
 
