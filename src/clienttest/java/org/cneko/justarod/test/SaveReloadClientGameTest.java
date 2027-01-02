@@ -27,7 +27,7 @@ final class SaveReloadClientGameTest {
         if (!result) throw new AssertionError(message);
     }
 
-    void runTest(ClientGameTestContext first, String name) {
+    ClientGameTestContext runTest(ClientGameTestContext first, String name) {
         Snapshot saved = first.computeOnServer(server -> {
             var player = server.getPlayerList().getPlayers().get(0);
             var level = server.overworld();
@@ -80,10 +80,10 @@ final class SaveReloadClientGameTest {
         });
         next.waitFor(mc -> mc.player != null && mc.player.hasEffect(JREffects.ASCARIS_PROTECTION_EFFECT)
                 && Math.abs(CuteScaleController.physicalScale(mc.player) - 0.5f) < 0.01f);
-        pendingExpulsion(next, name, saved.host);
+        return pendingExpulsion(next, name, saved.host);
     }
 
-    private void pendingExpulsion(ClientGameTestContext ctx, String name, UUID companion) {
+    private ClientGameTestContext pendingExpulsion(ClientGameTestContext ctx, String name, UUID companion) {
         ctx.runOnServer(server -> {
             var player = server.getPlayerList().getPlayers().get(0);
             player.setGameMode(GameType.SURVIVAL);
@@ -130,5 +130,6 @@ final class SaveReloadClientGameTest {
                     && expelled.get(0).getExpelledStage() == AscarisEntity.EXPELLED_PAGODA_WEAK,
                     "Expected exactly one weak stage III Ascaris after reload");
         });
+        return resumed;
     }
 }

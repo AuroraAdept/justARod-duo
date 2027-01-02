@@ -2,6 +2,7 @@ package org.cneko.justarod.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
+import net.minecraft.client.renderer.entity.ThrownItemRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +22,7 @@ import org.cneko.justarod.client.gui.AbdomenScanScreen;
 import org.cneko.justarod.client.gui.JRConfigScreen;
 import org.cneko.justarod.client.maggot.*;
 import org.cneko.justarod.client.renderer.AscarisCoelomocyteRenderer;
+import org.cneko.justarod.client.roach.*;
 import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.packet.*;
@@ -38,6 +40,8 @@ public final class JustarodClient {
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(JREntities.ASCARIS, AscarisRenderer::new);
         event.registerEntityRenderer(JREntities.MAGGOT, MaggotRenderer::new);
+        event.registerEntityRenderer(JREntities.COCKROACH, CockroachRenderer::new);
+        event.registerEntityRenderer(JREntities.THROWN_SLIPPER, ThrownItemRenderer::new);
         event.registerEntityRenderer(JREntities.ASCARIS_COELOMOCYTE, AscarisCoelomocyteRenderer::new);
     }
 
@@ -70,6 +74,7 @@ public final class JustarodClient {
     public static void receive(Object payload) {
         if (payload instanceof AscarisVisualEventPayload info) AscarisClientState.accept(info);
         else if (payload instanceof MaggotVisualEventPayload info) MaggotClientState.accept(info);
+        else if (payload instanceof CockroachVisualEventPayload info) CockroachClientState.accept(info);
         else if (payload instanceof XRayScanScreenPayload scan) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.level != null && mc.level.getEntity(scan.targetEntityId()) instanceof Player player
@@ -86,6 +91,8 @@ public final class JustarodClient {
             BodyClientEvents.tick(mc);
             AscarisClientState.tick(mc);
             MaggotClientState.tick(mc);
+            CockroachClientState.tick(mc);
+            RoachClientInput.tick(mc);
             while (JRKeyBindings.CLING_KEY.consumeClick()) {
                 if (mc.player != null && mc.screen == null && MaggotClientState.countLocalClinging(mc.player) > 0) {
                     mc.setScreen(new MaggotClingScreen(-1));
@@ -107,12 +114,15 @@ public final class JustarodClient {
         public static void hud(RenderGuiEvent.Post event) {
             AscarisHud.render(event.getGuiGraphics());
             MaggotHud.render(event.getGuiGraphics());
+            CockroachHud.render(event.getGuiGraphics());
         }
 
         @SubscribeEvent
         public static void logout(ClientPlayerNetworkEvent.LoggingOut event) {
             JRConfig.setServerCookwareOverride(null);
             MaggotCompoundEyeRenderer.destroyTargets();
+            CockroachClientState.logout();
+            RoachClientInput.logout();
         }
     }
 }

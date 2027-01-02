@@ -71,6 +71,64 @@ public final class JRSounds {
     public static final SoundEvent MAGGOT_PURE_CHIME =
             create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "maggot_pure_chime"));
 
+    // ===== 蟑螂娘精选配音：6 类极简短语气词 + 21 条高光固定台词一对一原声 =====
+    public static final SoundEvent ROACH_COOKIE_GIGGLE =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_cookie_giggle"));
+    public static final SoundEvent ROACH_COOKIE_HMPH =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_cookie_hmph"));
+    public static final SoundEvent ROACH_COOKIE_STARTLE =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_cookie_startle"));
+    public static final SoundEvent ROACH_RIBBON_HMPH =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_ribbon_hmph"));
+    public static final SoundEvent ROACH_RIBBON_SHY =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_ribbon_shy"));
+    public static final SoundEvent ROACH_RIBBON_STARTLE =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_ribbon_startle"));
+
+    public static final SoundEvent ROACH_LINE_COOKIE_TAME =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_tame"));
+    public static final SoundEvent ROACH_LINE_COOKIE_FAMILY =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_family"));
+    public static final SoundEvent ROACH_LINE_COOKIE_RESCUE_AFTER =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_rescue_after"));
+    public static final SoundEvent ROACH_LINE_COOKIE_LAP_START =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_lap_start"));
+    public static final SoundEvent ROACH_LINE_COOKIE_YANDERE_CHEST =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_yandere_chest"));
+    public static final SoundEvent ROACH_LINE_COOKIE_SPRAY_IMMUNE =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_spray_immune"));
+    public static final SoundEvent ROACH_LINE_COOKIE_CROSSOVER =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_cookie_crossover"));
+
+    public static final SoundEvent ROACH_LINE_RIBBON_TAME =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_tame"));
+    public static final SoundEvent ROACH_LINE_RIBBON_FAMILY =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_family"));
+    public static final SoundEvent ROACH_LINE_RIBBON_RESCUE_SPRINT =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_rescue_sprint"));
+    public static final SoundEvent ROACH_LINE_RIBBON_RESCUE_LAVA =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_rescue_lava"));
+    public static final SoundEvent ROACH_LINE_RIBBON_RESCUE_AFTER =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_rescue_after"));
+    public static final SoundEvent ROACH_LINE_RIBBON_RESCUE_COMFORT =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_rescue_comfort"));
+    public static final SoundEvent ROACH_LINE_RIBBON_LAP_START =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_lap_start"));
+    public static final SoundEvent ROACH_LINE_RIBBON_YANDERE_LOCK =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_yandere_lock"));
+    public static final SoundEvent ROACH_LINE_RIBBON_YANDERE_MELT =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_yandere_melt"));
+    public static final SoundEvent ROACH_LINE_RIBBON_SPRAY_IMMUNE =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_spray_immune"));
+    public static final SoundEvent ROACH_LINE_RIBBON_CROSSOVER =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_crossover"));
+    public static final SoundEvent ROACH_LINE_RIBBON_SKY_DROP_LIFT =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_sky_drop_lift"));
+    public static final SoundEvent ROACH_LINE_RIBBON_SKY_DROP_CATCH =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_sky_drop_catch"));
+    public static final SoundEvent ROACH_LINE_RIBBON_SKY_DROP_SORRY =
+            create(ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "roach_line_ribbon_sky_drop_sorry"));
+
     public enum MaggotVoice {
         CURIOUS("curious"),
         FEED("feed"),

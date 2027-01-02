@@ -16,6 +16,8 @@ import org.cneko.justarod.item.medical.AscarisBellItem;
 import org.cneko.justarod.item.medical.AscarisMoltItem;
 import org.cneko.justarod.item.medical.DewormerItem;
 import org.cneko.justarod.maggot.*;
+import org.cneko.justarod.roach.BlueWhiteSlipperItem;
+import org.cneko.justarod.roach.InsecticideSprayItem;
 
 public final class JRItems {
     public static final Item ABDOMEN_SCANNER = new AbdomenScannerItem(JRIds.itemProps("abdomen_scanner").stacksTo(1));
@@ -68,6 +70,10 @@ public final class JRItems {
         true
     );
 
+    public static final BlueWhiteSlipperItem BLUE_WHITE_SLIPPER = new BlueWhiteSlipperItem(JRIds.itemProps("blue_white_slipper").stacksTo(1).durability(64));
+    public static final InsecticideSprayItem INSECTICIDE_SPRAY = new InsecticideSprayItem(JRIds.itemProps("insecticide_spray").stacksTo(1).durability(24));
+    public static final Item AMBER_CHITIN_PLATE = new Item(JRIds.itemProps("amber_chitin_plate").stacksTo(64));
+
     public static void registerAll(RegisterEvent.RegisterHelper<Item> helper) {
         helper.register("abdomen_scanner", ABDOMEN_SCANNER);
         helper.register("pagoda_candy", PAGODA_CANDY);
@@ -86,6 +92,9 @@ public final class JRItems {
         helper.register("maggot_live_sashimi", MAGGOT_LIVE_SASHIMI);
         helper.register("maggot_onsen_pudding", MAGGOT_ONSEN_PUDDING);
         helper.register("body_infiltrator", BODY_INFILTRATOR);
+        helper.register("blue_white_slipper", BLUE_WHITE_SLIPPER);
+        helper.register("insecticide_spray", INSECTICIDE_SPRAY);
+        helper.register("amber_chitin_plate", AMBER_CHITIN_PLATE);
 
     }
 
@@ -112,6 +121,10 @@ public final class JRItems {
                 entries.accept(JRBlocks.MAGGOT_FEAST_PLATTER);
             }
             entries.accept(MAGGOT_ONSEN_PUDDING);
+            entries.accept(BLUE_WHITE_SLIPPER);
+            entries.accept(INSECTICIDE_SPRAY);
+            entries.accept(JRBlocks.ROACH_GLUE_TRAP);
+            entries.accept(AMBER_CHITIN_PLATE);
             entries.accept(ABDOMEN_SCANNER);
             entries.accept(BODY_INFILTRATOR);
             entries.accept(JRBlocks.ASCARIS_CUTICLE);

@@ -210,6 +210,18 @@ public class JRBlocks {
             "block.justarod.maggot_feast_platter.hint"
     );
 
+    /** 甜点粘虫板（蟑螂屋）：放甜食激活诱饵粘住野生蟑螂娘，若粘住曲奇会引来绯缎飞扑撕板救妹！ */
+    public static final Block ROACH_GLUE_TRAP = registerWithTooltip(
+            new org.cneko.justarod.roach.RoachGlueTrapBlock(JRIds.blockProps("roach_glue_trap")
+                    .mapColor(MapColor.SAND)
+                    .strength(0.3f, 0.5f)
+                    .noCollission()
+                    .noOcclusion()
+                    .sound(SoundType.SLIME_BLOCK)),
+            "roach_glue_trap",
+            "block.justarod.roach_glue_trap.hint"
+    );
+
     private static BlockBehaviour.Properties membraneProps(String name, MapColor color, int light) {
         return JRIds.blockProps(name)
                 .mapColor(color)

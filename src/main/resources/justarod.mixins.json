@@ -7,7 +7,10 @@
     "ItemStackMixin",
     "PlayerMixin",
     "ServerPlayerMixin",
-    "BodyPlayerDeathMixin"
+    "BodyPlayerDeathMixin",
+    "RoachPlayerMixin",
+    "RoachServerInteractionMixin",
+    "ContainerLootAccessor"
   ],
   "server": [],
   "injectors": {
@@ -23,7 +26,11 @@
     "client.ZombieShakingMixin",
     "client.ZombieErosionModelMixin",
     "client.CompanionVisionMixin",
-    "client.PlayerScaleMixin"
+    "client.PlayerScaleMixin",
+    "client.CockroachCameraMixin",
+    "client.ChestRoachLidMixin",
+    "client.RoachPlayerRendererMixin",
+    "client.RoachPlayerModelMixin"
   ],
   "refmap": "justarod.refmap.json"
 }

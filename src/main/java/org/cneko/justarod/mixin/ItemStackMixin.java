@@ -6,6 +6,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.cneko.justarod.ascaris.AscarisInfectionController;
+import org.cneko.justarod.roach.RoachFamilyController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -19,7 +20,10 @@ public abstract class ItemStackMixin {
         if (level.isClientSide || !(user instanceof Player player)) return item.finishUsingItem(stack, level, user);
         ItemStack snapshot = stack.copy();
         ItemStack result = item.finishUsingItem(stack, level, user);
-        if (!snapshot.isEmpty()) AscarisInfectionController.onFinishConsuming(player, snapshot);
+        if (!snapshot.isEmpty()) {
+            AscarisInfectionController.onFinishConsuming(player, snapshot);
+            RoachFamilyController.onPlayerFinishedEating(player, snapshot);
+        }
         return result;
     }
 }

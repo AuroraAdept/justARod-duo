@@ -203,11 +203,14 @@ public class MaggotGameTests {
         h.assertTrue(incubator.insertEgg(player), "Egg inserted into incubator");
         h.assertTrue(h.getLevel().getBlockState(incPos).getValue(MaggotIncubatorBlock.INCUBATING),
                 "BlockState reflects incubating=true");
+        // Neighboring structures can have their own companions in the player's eight-block radius.
+        var hatchArea = new net.minecraft.world.phys.AABB(incPos.above());
+        var existing = h.getLevel().getEntitiesOfClass(MaggotEntity.class, hatchArea);
         incubator.boostIncubation(MaggotIncubatorBlockEntity.MAX_PROGRESS, player);
 
-        List<MaggotEntity> hatched = h.getLevel().getEntitiesOfClass(MaggotEntity.class,
-                player.getBoundingBox().inflate(8.0));
-        h.assertTrue(!hatched.isEmpty(), "Incubator hatches a living Maggot-chan");
+        List<MaggotEntity> hatched = h.getLevel().getEntitiesOfClass(MaggotEntity.class, hatchArea,
+                entity -> entity.isAlive() && !existing.contains(entity));
+        h.assertTrue(hatched.size() == 1, "Incubator should hatch exactly one living Maggot-chan");
         MaggotEntity baby = hatched.get(0);
         h.assertTrue(!baby.isWild() && baby.isTame() && baby.isOwnedBy(player),
                 "Hatched artificial maggot is clean and pre-tamed to incubator owner");
@@ -694,6 +697,9 @@ public class MaggotGameTests {
         maggot.setPos(player.getX() + 1.2, player.getY(), player.getZ());
         h.getLevel().addFreshEntity(maggot);
 
+        // Ignore pre-existing items from adjacent structures; every interaction below is synchronous.
+        var floor = maggot.getBoundingBox().inflate(4.0);
+        var previousDrops = h.getLevel().getEntitiesOfClass(ItemEntity.class, floor);
         // 1. 连续喂腐肉产出凝胶/蛆娘丝：应直接收进小背包，地上不留杂物
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.ROTTEN_FLESH, 2));
         maggot.mobInteract(player, InteractionHand.MAIN_HAND);
@@ -703,8 +709,7 @@ public class MaggotGameTests {
         int storedRewards = maggot.countBackpackItem(JRItems.MAGGOT_NUTRIENT_GEL)
                 + maggot.countBackpackItem(JRItems.MAGGOT_SILK);
         h.assertTrue(storedRewards >= 1, "Feeding garbage stores digestion output in maggot backpack");
-        List<ItemEntity> groundBefore = h.getLevel().getEntitiesOfClass(ItemEntity.class,
-                maggot.getBoundingBox().inflate(4.0));
+        var groundBefore = h.getLevel().getEntitiesOfClass(ItemEntity.class, floor, item -> !previousDrops.contains(item));
         h.assertTrue(groundBefore.isEmpty(), "No loose output items dropped on the ground");
 
         // 2. 手持箱子右键打开小背包（2×9 = 18 格）
@@ -730,16 +735,15 @@ public class MaggotGameTests {
         }
         ItemStack leftover = maggot.storeInBackpack(h.getLevel(), new ItemStack(Items.OAK_LEAVES, 1), false);
         h.assertTrue(!leftover.isEmpty(), "Full backpack returns leftover item");
-        List<ItemEntity> groundWhenFull = h.getLevel().getEntitiesOfClass(ItemEntity.class,
-                maggot.getBoundingBox().inflate(4.0));
+        var groundWhenFull = h.getLevel().getEntitiesOfClass(ItemEntity.class, floor, item -> !previousDrops.contains(item));
         h.assertTrue(groundWhenFull.isEmpty(), "Non-overflow store does not litter ground when backpack is full");
 
         // 5. 蛆娘死亡时小背包物品安全掉落
         maggot.hurt(h.getLevel().damageSources().genericKill(), 1000.0f);
-        List<ItemEntity> droppedDiamonds = h.getLevel().getEntitiesOfClass(ItemEntity.class,
-                maggot.getBoundingBox().inflate(4.0),
-                it -> it.getItem().is(Items.DIAMOND));
-        h.assertTrue(!droppedDiamonds.isEmpty(), "Backpack contents drop safely when maggot dies");
+        var droppedDiamonds = h.getLevel().getEntitiesOfClass(ItemEntity.class, floor,
+                it -> !previousDrops.contains(it) && it.getItem().is(Items.DIAMOND));
+        h.assertTrue(droppedDiamonds.stream().mapToInt(it -> it.getItem().getCount()).sum() == MaggotBackpackContainer.SIZE,
+                "All backpack contents must drop exactly once when the maggot dies");
         h.succeed();
     }
 

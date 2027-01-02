@@ -1,24 +1,39 @@
-# JustARod · 蛔虫娘与蛆娘 · Forge 1.20.1
+# JustARod · 蛔虫娘、蛆娘与蟑螂娘姐妹 · Forge 1.20.1
 
-**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作精简版 `1.5.4-duo`，移除其他主题内容和蛆娘工业系统，并在本分支移植到 Minecraft 1.20.1 Forge。项目按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。
+**修改声明**　焚琴煮鹤于 2027 年 1 月 1 日基于 CrystalNeko 的 [JustARod](https://github.com/csneko/justARod/tree/c68f9da) 制作双角色精简版并移植到 Minecraft 1.20.1 Forge。1 月 2 日在这个分支从作者 [V1.6.0](https://github.com/csneko/justARod/tree/V1.6.0) 及后续 [Java 迁移提交](https://github.com/csneko/justARod/tree/9f882ec4227e18e64453aff3ddae7d8e5e4419b6) 移植曲奇与绯缎，发布版本号为 `1.6.0-trio`。项目按 [GNU GPL 第 3 版或后续版本](LICENSE.txt) 发布。
 
 本分支为 `1.20.1-forge`。使用 Minecraft 26.1.2 的玩家请前往 [master 分支](https://github.com/AuroraAdept/justARod-duo/tree/master)。
 
 ## 安装
 
 1. 使用 Java 17 新建 Minecraft **1.20.1** 实例，安装 [Forge 47.4.6](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html)。
-2. 将 `JustARod-forge-1.20.1-1.5.4-duo.jar` 和 [GeckoLib 4.8.3 的 Forge 1.20.1 版](https://modrinth.com/mod/geckolib/version/HVdLnQMI) 一起放到实例的 `mods` 目录。联机时客户端和服务端都要安装相同版本。构建方法见文末。
-3. 启动游戏，从「模组」进入「JustARod Duo」的配置界面，或在关闭游戏后编辑 `config/justarod.json`。建议先在新世界试用。
+2. 将 `JustARod-forge-1.20.1-1.6.0-trio.jar` 和 [GeckoLib 4.8.3 的 Forge 1.20.1 版](https://modrinth.com/mod/geckolib/version/HVdLnQMI) 一起放到实例的 `mods` 目录。联机时客户端和服务端都要安装相同版本。构建方法见文末。
+3. 启动游戏，从「模组」进入「JustARod Trio」的配置界面，或在关闭游戏后编辑 `config/justarod.json`。建议先在新世界试用。
 
 测试使用上面列出的版本。模组允许 Forge 47.4.6 及以上的 47.x 和 GeckoLib 4.8.3 及以上的 4.x。无需安装 Fabric API、toNeko、Kotlin 运行库或能源 API。
 
-**请勿用 1.20.1 打开 26.1.2 的存档。** 精简版沿用原版的模组 ID `justarod`，同一个实例中只放一个版本。更换模组前请备份存档。
+**请勿用 1.20.1 打开 26.1.2 的存档。** 精简版沿用原版的模组 ID `justarod`，同一个实例中只放一个版本。更换模组前请备份存档。从 Forge 双角色版升级时，移出旧 Duo JAR 并换上 Trio。配置会补齐缺少的键。此次新增网络消息，联机双方都要升级。
 
 ## 保留的玩法
 
 - **蛔虫娘**保留感染、检查、驱虫、驯服、寄宿、尾缠和体内探访。体内区域所需的体腔细胞和组织方块也一并保留。
 - **蛆娘**保留人工粉白和野生灰白两种形态，以及孵化、驯服、贴贴、背包、收纳罐、木碗携带、厨具意外、温泉泡澡和双人舞。完整烹饪默认关闭。
+- **蟑螂娘姐妹**保留暗箱入住、驯服、送礼、粘板救援、双向膝枕、陪睡、抱飞、护主、吃醋、锁怀、高空抛接和蛔虫娘联动。详见[曲奇与绯缎的相处手册](docs/roach-sisters.md)。
 - **孵化**可以手持蛆卵潜行右键地面，也可以在培养箱中手动喂食。培养箱没有供电接口和通电加速。反应堆、发电、储能、冷却和机器自动化均已移除。
+
+## 让曲奇和绯缎入住
+
+把一份糖放进大箱子，箱顶留空，保持上方亮度不超过 7。站在附近等箱缝伸出触角，收起两手的照明物，拿甜食潜行右键箱子。两人都在时会先喂曲奇。若只来了一位，再备一个未入住过的暗箱等另一位。
+
+**默认每家自然生成一对**。同一维度中，以首次成功入住的箱子为中心，水平 64 格以内的多层仓库共用名额，曲奇、绯缎各一位。驯服、带走、跨维度、卸载区块或重进世界都不会腾出名额。死亡或移除后只补缺少的那位。两个箱格都会记住入住记录，旧箱拆掉再放才算新箱。调整配置不会删除已有伙伴。
+
+| 配置键 | 默认值 | 用途 |
+| --- | --- | --- |
+| `roach.natural_spawn` | `true` | 是否允许自然入住暗箱 |
+| `roach.one_pair_per_home` | `true` | 关闭后取消每家一对的限制，保留作者的附近数量检查 |
+| `roach.home_radius` | `64` | 决定同一家的水平半径，可设 1～256 格 |
+
+玩家身边有自己的已驯服蛔虫娘，或体内有寄宿的蛔虫娘时，已驯服的姐妹会吃醋、接话。单有野生感染不会触发这段互动。`/roach crossover` 可强制演示。其他常用演示有 `/roach chest both`、`/roach spawn pair` 和 `/roach kit`。手动生成不占自然名额。为防止任意清除附近居民或无限领道具，`/roach` 调试指令仅限单人房主或拥有 2 级及以上权限的玩家。
 
 ## 驱虫与预防
 
@@ -106,9 +121,9 @@
 .\gradlew.bat clean build
 ```
 
-安装包位于 `build/libs/JustARod-forge-1.20.1-1.5.4-duo.jar`。该文件经过 Forge 重映射，不含 GeckoLib、测试类或测试结构。Linux 和 macOS 可将 `.\gradlew.bat` 换成 `./gradlew`。
+安装包位于 `build/libs/JustARod-forge-1.20.1-1.6.0-trio.jar`。该文件经过 Forge 重映射，不含 GeckoLib、测试类或测试结构。Linux 和 macOS 可将 `.\gradlew.bat` 换成 `./gradlew`。
 
-以下验证命令可按需逐条执行。两套服务端测试分别使用 `run/gameTestServer` 和 `run/fullCookingGameTestServer`，都不会修改玩家实例的配置。
+以下验证命令可按需逐条执行。两套服务端测试分别使用 `run/gameTestServer` 和 `run/fullCookingGameTestServer`，每次均创建独立的测试世界，避免沿用之前的家庭名额和箱子记录。测试不会修改玩家实例的配置。
 
 ```powershell
 .\gradlew.bat runGameTestServer
@@ -116,6 +131,6 @@
 .\gradlew.bat runClient -PclientGameTest
 ```
 
-客户端测试需要支持 OpenGL 的桌面环境。它会在 `run/clientGameTest` 新建临时平坦世界，检查体内探访、实体和物品渲染、复眼视角、配置界面、缩放及存档重载。截图位于该目录的 `screenshots` 子目录。
+客户端测试需要支持 OpenGL 的桌面环境。它会在 `run/clientGameTest` 新建临时平坦世界，检查体内探访、实体和物品渲染、复眼视角、配置界面、缩放及存档重载。也会操作双箱喂食、两种膝枕、滑翔、锁怀和高空抛接，确认重进世界后家庭名额和乘坐状态正确。截图位于该目录的 `screenshots` 子目录。
 
 原作者为 CrystalNeko，许可证见 [LICENSE.txt](LICENSE.txt)。

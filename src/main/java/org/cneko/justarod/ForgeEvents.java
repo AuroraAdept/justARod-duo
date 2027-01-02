@@ -1,10 +1,17 @@
 package org.cneko.justarod;
 
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -12,6 +19,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.entity.player.PlayerWakeUpEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -22,11 +30,16 @@ import org.cneko.justarod.body.BodyChunkPreparation;
 import org.cneko.justarod.body.BodyWorld;
 import org.cneko.justarod.command.AscarisCommand;
 import org.cneko.justarod.command.MaggotCommand;
+import org.cneko.justarod.command.RoachCommand;
 import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.maggot.MaggotCookingController;
 import org.cneko.justarod.maggot.MaggotEcologyController;
 import org.cneko.justarod.packet.JRPackets;
 import org.cneko.justarod.packet.MaggotVisualEventPayload;
+import org.cneko.justarod.roach.ChestRoachController;
+import org.cneko.justarod.roach.CockroachEntity;
+import org.cneko.justarod.roach.RoachHomes;
+import org.cneko.justarod.roach.RoachFamilyController;
 import org.cneko.justarod.scale.CuteScaleController;
 
 @Mod.EventBusSubscriber(modid = Justarod.MODID)
@@ -37,6 +50,7 @@ public final class ForgeEvents {
     public static void registerCommands(RegisterCommandsEvent event) {
         AscarisCommand.register(event.getDispatcher());
         MaggotCommand.register(event.getDispatcher());
+        RoachCommand.register(event.getDispatcher());
     }
 
     @SubscribeEvent
@@ -48,11 +62,15 @@ public final class ForgeEvents {
         BodyWorld.tick(server);
         AscarisInfectionController.tickExpulsions(server);
         MaggotEcologyController.onServerTick(server);
+        ChestRoachController.onServerTick(server);
+        RoachFamilyController.onServerTick(server);
     }
 
     @SubscribeEvent
     public static void stop(ServerStoppingEvent event) {
         BodyWorld.stop(event.getServer());
+        ChestRoachController.stop();
+        RoachFamilyController.stop();
     }
 
     @SubscribeEvent
@@ -110,10 +128,57 @@ public final class ForgeEvents {
         if (event.getEntity() instanceof ServerPlayer player) MaggotEcologyController.vigil(player);
     }
 
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void rejectedJoin(EntityJoinLevelEvent event) {
+        if (event.isCanceled() && !event.loadedFromDisk() && event.getEntity() instanceof CockroachEntity roach
+                && event.getLevel() instanceof ServerLevel level) {
+            RoachHomes.get(level).transferEvent(roach.getUUID(), level.getServer().getTickCount(), true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void leave(EntityLeaveLevelEvent event) {
+        if (event.getEntity() instanceof CockroachEntity roach && event.getLevel() instanceof ServerLevel level) {
+            var reason = roach.getRemovalReason();
+            if (reason != null && reason.shouldDestroy()) {
+                RoachHomes.get(level).release(roach.getUUID());
+            } else if (reason == Entity.RemovalReason.CHANGED_DIMENSION) {
+                RoachHomes.get(level).transferEvent(roach.getUUID(), level.getServer().getTickCount(), false);
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void wake(PlayerWakeUpEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && player.isSleeping()) {
+            RoachFamilyController.handlePlayerStopSleeping(player, player.getSleepingPos().orElse(null));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void interact(PlayerInteractEvent.EntityInteract event) {
+        if (event.getHand() == InteractionHand.MAIN_HAND && event.getEntity() instanceof ServerPlayer player
+                && !player.isSpectator() && event.getTarget() instanceof LivingEntity living) {
+            RoachFamilyController.handleJealousyOnOtherEntity(player, living);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void damage(LivingDamageEvent event) {
+        if (event.getAmount() > 0 && event.getEntity() instanceof ServerPlayer player
+                && event.getSource().getEntity() instanceof LivingEntity attacker) {
+            RoachFamilyController.handleOwnerDamaged(player, attacker);
+        }
+    }
+
     @SubscribeEvent
     public static void useBlock(PlayerInteractEvent.RightClickBlock event) {
-        InteractionResult result = MaggotCookingController.onUseBlock(
+        InteractionResult result = ChestRoachController.onUseBlock(
                 event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+        if (result == InteractionResult.PASS) {
+            result = MaggotCookingController.onUseBlock(
+                    event.getEntity(), event.getLevel(), event.getHand(), event.getHitVec());
+        }
         if (result != InteractionResult.PASS) {
             event.setCancellationResult(result);
             event.setCanceled(true);

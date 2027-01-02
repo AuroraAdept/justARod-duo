@@ -38,9 +38,29 @@ public final class JREntities {
                     .updateInterval(2)
                     .build(MAGGOT_ID.toString());
 
+    public static final ResourceLocation COCKROACH_ID = ResourceLocation.fromNamespaceAndPath(MODID, "cockroach");
+    public static final ResourceKey<EntityType<?>> COCKROACH_KEY = ResourceKey.create(Registries.ENTITY_TYPE, COCKROACH_ID);
+    public static final EntityType<org.cneko.justarod.roach.CockroachEntity> COCKROACH =
+            EntityType.Builder.of(org.cneko.justarod.roach.CockroachEntity::new, MobCategory.CREATURE)
+                    .sized(0.54f, 1.30f)
+                    .clientTrackingRange(8)
+                    .updateInterval(2)
+                    .build(COCKROACH_ID.toString());
+
+    public static final ResourceLocation THROWN_SLIPPER_ID = ResourceLocation.fromNamespaceAndPath(MODID, "thrown_slipper");
+    public static final ResourceKey<EntityType<?>> THROWN_SLIPPER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, THROWN_SLIPPER_ID);
+    public static final EntityType<org.cneko.justarod.roach.ThrownSlipperEntity> THROWN_SLIPPER =
+            EntityType.Builder.<org.cneko.justarod.roach.ThrownSlipperEntity>of(org.cneko.justarod.roach.ThrownSlipperEntity::new, MobCategory.MISC)
+                    .sized(0.35f, 0.35f)
+                    .clientTrackingRange(6)
+                    .updateInterval(2)
+                    .build(THROWN_SLIPPER_ID.toString());
+
     public static void registerAll(RegisterEvent.RegisterHelper<EntityType<?>> helper) {
         helper.register(ASCARIS_ID, ASCARIS);
         helper.register(MAGGOT_ID, MAGGOT);
+        helper.register(COCKROACH_ID, COCKROACH);
+        helper.register(THROWN_SLIPPER_ID, THROWN_SLIPPER);
         helper.register(ASCARIS_COELOMOCYTE_ID, ASCARIS_COELOMOCYTE);
     }
 

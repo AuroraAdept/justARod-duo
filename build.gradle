@@ -41,6 +41,8 @@ minecraft {
         gameTestServer {
             property 'forge.enabledGameTestNamespaces', 'justarod'
             workingDirectory gameTestDir
+            // Residents, chest markers and dropped items persist outside individual test structures.
+            args '--world', "justarod-test-${UUID.randomUUID()}"
         }
     }
 }
@@ -117,7 +119,7 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.named('jar', Jar).configure {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
-    manifest.attributes('Implementation-Title': 'JustARod Duo', 'Implementation-Version': project.version,
+    manifest.attributes('Implementation-Title': 'JustARod Trio', 'Implementation-Version': project.version,
             'MixinConfigs': 'justarod.mixins.json')
     from('LICENSE.txt')
     exclude 'org/cneko/justarod/test/**', 'org/cneko/justarod/maggot/SpawnHistoryFixture*',

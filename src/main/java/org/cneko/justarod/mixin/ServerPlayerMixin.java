@@ -1,5 +1,6 @@
 package org.cneko.justarod.mixin;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
@@ -7,6 +8,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import org.cneko.justarod.JRAttributes;
 import org.cneko.justarod.ascaris.AscarisHost;
 import org.cneko.justarod.effect.JREffects;
+import org.cneko.justarod.roach.RoachFamilyController;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,6 +21,12 @@ import java.util.List;
 @Mixin(ServerPlayer.class)
 public abstract class ServerPlayerMixin {
     @Unique private List<MobEffectInstance> justarod$endEffects;
+
+    // PlayerSleepInBedEvent runs before the vanilla bed, distance and monster checks.
+    @Inject(method = "startSleeping", at = @At("TAIL"))
+    private void justarod$startSleeping(BlockPos bed, CallbackInfo ci) {
+        RoachFamilyController.handlePlayerStartSleeping((ServerPlayer) (Object) this, bed);
+    }
 
     @Inject(method = "restoreFrom", at = @At("HEAD"))
     private void justarod$copyFrom(ServerPlayer oldPlayer, boolean alive, CallbackInfo ci) {

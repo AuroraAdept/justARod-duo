@@ -18,7 +18,7 @@ import org.cneko.justarod.client.JustarodClient;
 import org.cneko.justarod.maggot.MaggotClingController;
 
 public final class JRPackets {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "2";
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(Justarod.MODID, "play"),
             () -> PROTOCOL, PROTOCOL::equals, PROTOCOL::equals);
@@ -32,6 +32,8 @@ public final class JRPackets {
         serverbound(3, BodyTravelPayload.class, BodyTravelPayload::write, BodyTravelPayload::read, BodyWorld::handleTravel);
         serverbound(4, AscarisActionPayload.class, AscarisActionPayload::write, AscarisActionPayload::read, AscarisInfectionController::handleAction);
         serverbound(5, MaggotActionPayload.class, MaggotActionPayload::write, MaggotActionPayload::read, MaggotClingController::handle);
+        clientbound(6, CockroachVisualEventPayload.class, CockroachVisualEventPayload::write, CockroachVisualEventPayload::read);
+        serverbound(7, RoachInputPayload.class, RoachInputPayload::write, RoachInputPayload::read, RoachInputPayload::handle);
     }
 
     private static <T> void serverbound(int id, Class<T> type, BiConsumer<T, FriendlyByteBuf> write,

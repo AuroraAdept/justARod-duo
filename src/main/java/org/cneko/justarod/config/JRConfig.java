@@ -22,6 +22,9 @@ public class JRConfig {
             .addInt("maggot.spawn_limit", 2, null, "范围内未驯服、未命名的野生蛆娘生成上限（0～64）。", "Local cap on untamed, unnamed wild maggots (0–64).")
             .addInt("maggot.spawn_cooldown_minutes", 20, null, "同一区域自然生成间隔（0～1440 分钟）。", "Local wild spawn cooldown (0–1440 minutes).")
             .addInt("maggot.cling_limit", 2, null, "每位玩家同时贴身的蛆娘上限（0～4）。", "Maximum maggots clinging to each player (0–4).")
+            .addBoolean("roach.natural_spawn", true, null, "允许蟑螂娘自然藏入附近的箱子。", "Allow cockroach sisters to appear naturally in nearby chests.")
+            .addBoolean("roach.one_pair_per_home", true, null, "每个家自然生成的曲奇、绯缎各限一位，驯服后仍计数。", "Limit natural spawns to one Cookie and one Ribbon per home, including tamed residents.")
+            .addInt("roach.home_radius", 64, null, "以首次生成的箱子为中心的水平半径（1～256 格）。", "Horizontal radius around the first occupied chest (1–256 blocks).")
             .addBoolean("ascaris.yandere", true, null,
                     "启用粉白蛔虫娘的病娇属性（执念值、吃醋驱赶、驱虫药黑化截停、病娇缠绕、床边凝视与暗瞳变脸）；关闭后仅保留软萌日常模式",
                     "Enable Ascaris-chan's yandere behaviors (obsession, jealousy, dewormer intercept, yandere wrap, bed watch and dark eyes); disable for pure cute mode");
@@ -73,6 +76,9 @@ public class JRConfig {
     public static int maggotSpawnLimit() { return getInt("maggot.spawn_limit", 0, 64); }
     public static int maggotSpawnCooldownTicks() { return getInt("maggot.spawn_cooldown_minutes", 0, 1440) * 60 * 20; }
     public static int maggotClingLimit() { return getInt("maggot.cling_limit", 0, 4); }
+    public static boolean allowWildRoaches() { return getBoolean("roach.natural_spawn"); }
+    public static boolean oneRoachPairPerHome() { return getBoolean("roach.one_pair_per_home"); }
+    public static int roachHomeRadius() { return getInt("roach.home_radius", 1, 256); }
     public static boolean isAscarisYandereEnabled() { return getBoolean("ascaris.yandere"); }
     public static boolean isInsideBodyEnabled() { return getBoolean("inside_body.enabled"); }
 }

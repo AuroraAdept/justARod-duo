@@ -88,7 +88,9 @@ public final class ClientGameTestContext {
             context.waitTicks(20);
             new AscarisClientGameTests().runTest(context);
             new DuoClientGameTests().runTest(context);
-            new SaveReloadClientGameTest().runTest(context, name);
+            var reloaded = new SaveReloadClientGameTest().runTest(context, name);
+            new RoachClientGameTests().runTest(reloaded);
+            new RoachReloadClientGameTest().runTest(reloaded, name);
             LOG.info("JustARod client tests passed");
             Files.writeString(Path.of("justarod.passed"), "OK\n");
         } catch (Throwable failure) {

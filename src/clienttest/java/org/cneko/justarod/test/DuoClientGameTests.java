@@ -2,6 +2,9 @@ package org.cneko.justarod.test;
 
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -10,6 +13,7 @@ import net.minecraft.world.level.block.Blocks;
 import org.cneko.justarod.ascaris.AscarisEntity;
 import org.cneko.justarod.client.gui.JRConfigScreen;
 import org.cneko.justarod.client.maggot.MaggotClientState;
+import org.cneko.justarod.config.JRConfig;
 import org.cneko.justarod.entity.JREntities;
 import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.maggot.LiveMaggotBowlItem;
@@ -118,6 +122,9 @@ public final class DuoClientGameTests {
         });
         ctx.waitTicks(4);
         ctx.takeScreenshot("duo-config");
+        ctx.runOnClient(mc -> checkHomeSettings((JRConfigScreen) mc.screen));
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("roach-config");
         ctx.runOnClient(mc -> mc.screen.onClose());
         ctx.waitFor(mc -> mc.screen == null);
         ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 0.4));
@@ -137,6 +144,35 @@ public final class DuoClientGameTests {
         ctx.runOnServer(server -> CuteScaleController.setCuteScaleImmediate(server.getPlayerList().getPlayers().get(0), 1));
         ctx.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
         ctx.waitFor(mc -> Math.abs(mc.player.getBbHeight() - 1.8) < 0.02);
+    }
+
+    private static void checkHomeSettings(JRConfigScreen screen) {
+        for (int i = 0; i < 20; i++) screen.mouseScrolled(160, 70, -1);
+        checkLayout(screen);
+        var widgets = screen.children().stream().map(AbstractWidget.class::cast).toList();
+        String name = Component.translatable("screen.justarod.config.group.roach").getString();
+        int group = -1;
+        for (int i = 0; i < widgets.size(); i++) {
+            if (widgets.get(i).getMessage().getString().contains(name)) group = i;
+        }
+        check(group >= 0 && group + 3 < widgets.size(), "Cannot reach the roach settings");
+        var natural = (Button) widgets.get(group + 1);
+        var limit = (Button) widgets.get(group + 2);
+        var radius = (EditBox) widgets.get(group + 3);
+        boolean wasNatural = JRConfig.allowWildRoaches(), wasLimited = JRConfig.oneRoachPairPerHome();
+        String original = radius.getValue();
+        natural.onPress();
+        limit.onPress();
+        radius.setValue("37");
+        check(wasNatural != JRConfig.allowWildRoaches() && wasLimited != JRConfig.oneRoachPairPerHome()
+                && JRConfig.roachHomeRadius() == 37, "Roach settings are not wired to the spawn configuration");
+        radius.setValue("3.5");
+        check(JRConfig.roachHomeRadius() == 37, "Invalid radius must preserve the last integer");
+        natural.onPress();
+        limit.onPress();
+        radius.setValue(original);
+        check(wasNatural == JRConfig.allowWildRoaches() && wasLimited == JRConfig.oneRoachPairPerHome()
+                && JRConfig.roachHomeRadius() == 64, "Failed to restore home settings");
     }
 
     private static void checkLayout(JRConfigScreen screen) {

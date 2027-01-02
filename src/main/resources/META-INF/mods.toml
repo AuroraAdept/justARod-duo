@@ -5,10 +5,10 @@ license="GPL-3.0-or-later"
 [[mods]]
 modId="justarod"
 version="${mod_version}"
-displayName="JustARod Duo"
+displayName="JustARod Trio"
 authors="CrystalNeko, 焚琴煮鹤"
 displayURL="https://github.com/AuroraAdept/justARod-duo/tree/1.20.1-forge"
-description='''蛔虫娘与蛆娘双角色精简版，适用于 Minecraft 1.20.1 Forge。'''
+description='''蛔虫娘、蛆娘与蟑螂娘姐妹精简版，适用于 Minecraft 1.20.1 Forge。'''
 
 [[dependencies.justarod]]
 modId="forge"

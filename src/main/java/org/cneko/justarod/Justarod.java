@@ -25,6 +25,7 @@ import org.cneko.justarod.item.JRItems;
 import org.cneko.justarod.maggot.MaggotCookingCondition;
 import org.cneko.justarod.maggot.MaggotEntity;
 import org.cneko.justarod.packet.JRPackets;
+import org.cneko.justarod.roach.CockroachEntity;
 import org.cneko.justarod.sound.JRSounds;
 import software.bernie.geckolib.GeckoLib;
 
@@ -62,6 +63,7 @@ public final class Justarod {
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(JREntities.ASCARIS, AscarisEntity.createAscarisAttributes().build());
         event.put(JREntities.MAGGOT, MaggotEntity.createMaggotAttributes().build());
+        event.put(JREntities.COCKROACH, CockroachEntity.createCockroachAttributes().build());
     }
 
     private void spawnPlacements(SpawnPlacementRegisterEvent event) {

@@ -993,14 +993,16 @@ public class AscarisGameTests {
         var recipes = h.getLevel().getServer().getRecipeManager();
         for (String path : java.util.List.of("abdomen_scanner", "albendazole", "pagoda_candy",
                 "ascaris_bell", "ascaris_egg_capsule", "body_infiltrator", "maggot_beauty_bow",
-                "maggot_cooking_pot", "maggot_incubator", "maggot_swarm_jar")) {
+                "maggot_cooking_pot", "maggot_incubator", "maggot_swarm_jar",
+                "blue_white_slipper", "insecticide_spray", "roach_glue_trap")) {
             var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("justarod", path);
             h.assertTrue(recipes.byKey(id).isPresent(), "Missing recipe " + id);
         }
         var types = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.keySet().stream()
                 .filter(id -> id.getNamespace().equals("justarod")).map(id -> id.getPath())
                 .collect(java.util.stream.Collectors.toSet());
-        h.assertTrue(types.equals(java.util.Set.of("ascaris", "ascaris_coelomocyte", "maggot")),
+        h.assertTrue(types.equals(java.util.Set.of("ascaris", "ascaris_coelomocyte", "maggot",
+                "cockroach", "thrown_slipper")),
                 "Unexpected entity types " + types);
         h.succeed();
     }
